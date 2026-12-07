@@ -1,0 +1,61 @@
+{
+  "rule": "import.sourceRouting",
+  "source": "characterisation of mobile/App.tsx:224,270-282 (Фаза 0; поведение не меняется)",
+  "share": [
+    { "name": "нет payload", "payload": null, "expected": "none" },
+    {
+      "name": "payload-ссылка",
+      "payload": {
+        "kind": "link",
+        "value": "https://www.tiktok.com/@u/video/1"
+      },
+      "expected": "link"
+    },
+    {
+      "name": "видеофайл",
+      "payload": {
+        "kind": "file",
+        "fileName": "shared-video.mp4",
+        "title": "video",
+        "bytes": 1000
+      },
+      "expected": "file"
+    },
+    {
+      "name": "файл cookies",
+      "payload": {
+        "kind": "file",
+        "fileName": "cookies.txt",
+        "title": "cookies",
+        "bytes": 1000
+      },
+      "expected": "cookies"
+    },
+    {
+      "name": "экспорт cookies в другом регистре",
+      "payload": {
+        "kind": "file",
+        "fileName": "My-Cookie-Export.txt",
+        "title": "x",
+        "bytes": 1000
+      },
+      "expected": "cookies"
+    },
+    {
+      "name": "имя файла COOKIES.TXT",
+      "payload": {
+        "kind": "file",
+        "fileName": "COOKIES.TXT",
+        "title": "x",
+        "bytes": 1000
+      },
+      "expected": "cookies"
+    }
+  ],
+  "tiktok": [
+    { "url": "https://www.tiktok.com/@user/video/123", "expected": true },
+    { "url": "https://youtube.com/watch?v=abc", "expected": false },
+    { "url": "https://TIKTOK.com/x", "expected": true },
+    { "url": "https://notiktok.com/x", "expected": true }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "rule": "trim.stepper",
+  "source": "characterisation of mobile/App.tsx:674-695 (Фаза 0; поведение не меняется)",
+  "constants": { "stepMs": 5000, "minLengthMs": 1000 },
+  "startMinus": [
+    { "input": 0, "expected": 0 },
+    { "input": 3000, "expected": 0 },
+    { "input": 5000, "expected": 0 },
+    { "input": 12000, "expected": 7000 }
+  ],
+  "startPlus": [
+    { "input": { "startMs": 0, "endMs": 10000 }, "expected": 5000 },
+    { "input": { "startMs": 8000, "endMs": 10000 }, "expected": 9000 },
+    { "input": { "startMs": 9000, "endMs": 10000 }, "expected": 9000 }
+  ],
+  "endMinus": [
+    { "input": { "startMs": 0, "endMs": 10000 }, "expected": 5000 },
+    { "input": { "startMs": 9000, "endMs": 10000 }, "expected": 10000 },
+    { "input": { "startMs": 0, "endMs": 3000 }, "expected": 1000 }
+  ],
+  "endPlus": [
+    { "input": { "endMs": 5000, "durationMs": 15000 }, "expected": 10000 },
+    { "input": { "endMs": 14000, "durationMs": 15000 }, "expected": 15000 },
+    { "input": { "endMs": 0, "durationMs": 3000 }, "expected": 3000 }
+  ],
+  "reset": [
+    {
+      "input": { "durationMs": 15000 },
+      "expected": { "startMs": 0, "endMs": 15000 }
+    }
+  ]
+}

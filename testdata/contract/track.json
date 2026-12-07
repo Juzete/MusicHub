@@ -1,0 +1,11 @@
+{
+  "path": "/audio/sample.m4a",
+  "title": "Sample",
+  "durationMs": 15000,
+  "eqPreset": "bass",
+  "eqLow": 9,
+  "eqMid": 0,
+  "eqHigh": 1,
+  "trimStartMs": 1000,
+  "trimEndMs": 9000
+}

@@ -1,0 +1,61 @@
+import React from 'react';
+import {Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {colors, typography} from '../../app/theme/tokens';
+
+/**
+ * Общая оболочка модального экрана: заголовок, «Готово» и прокручиваемое содержимое.
+ * `onClose` — кнопка «Готово»; `onRequestClose` — системная кнопка «назад».
+ */
+export function Sheet({
+  title,
+  onClose,
+  onRequestClose,
+  children,
+  scroll = true,
+}: {
+  title: string;
+  onClose: () => void;
+  onRequestClose?: () => void;
+  children: React.ReactNode;
+  scroll?: boolean;
+}) {
+  return (
+    <Modal visible animationType="slide" onRequestClose={onRequestClose ?? onClose}>
+      <SafeAreaView style={styles.root}>
+        <View style={styles.header}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Готово" onPress={onClose}>
+            <Text style={styles.close}>Готово</Text>
+          </Pressable>
+        </View>
+        {scroll ? (
+          <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>
+        ) : (
+          children
+        )}
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {flex: 1, backgroundColor: colors.background},
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  title: {
+    color: colors.textPrimary,
+    fontSize: typography.heading,
+    fontWeight: '600',
+    flex: 1,
+    marginRight: 12,
+  },
+  close: {color: colors.accent, fontSize: typography.body},
+  content: {paddingHorizontal: 20, paddingBottom: 32, gap: 10},
+});

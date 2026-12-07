@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="capture_background">#0B0B0C</color>
+  <color name="capture_text">#F2F2F2</color>
+  <color name="capture_muted">#9A9AA2</color>
+  <color name="capture_control">#232329</color>
+</resources>

@@ -1,0 +1,96 @@
+# ---------------------------------------------------------------------------
+# Juzete MusicHub — что не попадает в репозиторий
+# В индекс должны попадать только исходники, ресурсы и документация продукта.
+# ---------------------------------------------------------------------------
+
+# --- Зависимости ---
+node_modules/
+**/node_modules/
+vendor/bundle/
+
+# --- Сборочные артефакты ---
+build/
+**/build/
+.bundle/
+*.jsbundle
+*.apk
+*.aab
+*.ipa
+*.hprof
+coverage/
+.metro-health-check*
+
+# --- Gradle / Android ---
+.gradle/
+**/.gradle/
+.cxx/
+**/.cxx/
+.kotlin/
+**/.kotlin/
+local.properties
+**/local.properties
+captures/
+*.iml
+.idea/
+**/.idea/
+
+# --- Подписи и секреты ---
+*.keystore
+*.jks
+!**/debug.keystore
+google-services.json
+*.p12
+*.pem
+*.key
+.env
+.env.*
+!/.env.example
+
+# --- iOS / Xcode ---
+Pods/
+**/Pods/
+DerivedData/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+**/xcuserdata/
+*.xccheckout
+*.xcuserstate
+*.moved-aside
+*.hmap
+**/.xcode.env.local
+
+# --- Кэши и временные файлы инструментов ---
+.npm-cache/
+.tmp/
+**/.tmp/
+testdata/.cache/
+*.log
+**/*.log
+npm-debug.log*
+yarn-error.log*
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+
+# --- Внутренние рабочие материалы ---
+# Личные/служебные файлы этого рабочего места перечислены в .git/info/exclude (локально, не публикуется).
+/.dsh/
+.dsh/
+.dsh-code-index/
+
+# --- ОС и редакторы ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+**/.vscode/
+*.code-workspace

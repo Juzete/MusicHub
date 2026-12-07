@@ -1,0 +1,50 @@
+import React from 'react';
+import {screen} from '@testing-library/react-native';
+import type {Track} from '../../../domain/album/types';
+import type {PlayerStoreState} from '../../../application/player/player-store';
+import {renderWithServices} from '../../test-utils/renderWithServices';
+import {createTestServices} from '../../test-utils/services';
+import {AlbumScreen} from './AlbumScreen';
+
+const track1: Track = {
+  path: '/a.m4a',
+  title: 'Title 1',
+  durationMs: 15000,
+  eqPreset: 'flat',
+  eqLow: 0,
+  eqMid: 0,
+  eqHigh: 0,
+  trimStartMs: 0,
+  trimEndMs: 0,
+};
+
+const track2: Track = {...track1, path: '/b.m4a', title: 'Title 2'};
+
+async function renderScreen(state?: Partial<PlayerStoreState>) {
+  const {store, services} = createTestServices();
+  if (state) {
+    store.set(state);
+  }
+  await renderWithServices(<AlbumScreen onAdd={() => {}} onOpenTrack={() => {}} />, services);
+}
+
+describe('AlbumScreen', () => {
+  it('пустой альбом показывает подсказку', async () => {
+    await renderScreen();
+
+    expect(screen.getByText(/Альбом пуст/)).toBeTruthy();
+  });
+
+  it('альбом с треками показывает названия', async () => {
+    await renderScreen({album: [track1, track2]});
+
+    expect(screen.getByText('Title 1')).toBeTruthy();
+    expect(screen.getByText('Title 2')).toBeTruthy();
+  });
+
+  it('ошибка импорта видна как статус', async () => {
+    await renderScreen({status: 'Ошибка IMPORT_FAILED: boom'});
+
+    expect(screen.getByText(/Ошибка IMPORT_FAILED/)).toBeTruthy();
+  });
+});

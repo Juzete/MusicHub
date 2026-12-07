@@ -1,0 +1,26 @@
+# Нормализация переводов строк: в репозитории — LF, рабочие копии — по правилам ОС.
+* text=auto eol=lf
+
+# Скрипты Windows должны оставаться в CRLF, иначе cmd/pwsh ломаются.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
+
+# Бинарные файлы: без diff и без преобразований.
+*.jar      binary
+*.zip      binary
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.webp     binary
+*.keystore binary
+*.jks      binary
+*.apk      binary
+*.aab      binary
+
+# Явно текстовые проектные файлы без автоопределения.
+*.pbxproj  text
+*.xcscheme text
+*.xcconfig text
+*.storyboard text
+gradlew    text eol=lf

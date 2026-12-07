@@ -1,0 +1,12 @@
+{
+  "rule": "eq.presets",
+  "source": "characterisation of PlayerEngine.kt:58-63 (значения пресетов) и mobile/App.tsx:717-718 (кламп, шаг 3 дБ)",
+  "presets": {
+    "flat": { "low": 0, "mid": 0, "high": 0 },
+    "bass": { "low": 9, "mid": 0, "high": 1 },
+    "vocal": { "low": -2, "mid": 7, "high": 2 },
+    "treble": { "low": -1, "mid": 1, "high": 8 }
+  },
+  "clamp": { "minDb": -12, "maxDb": 12 },
+  "stepDb": 3
+}

@@ -1,0 +1,35 @@
+import {DeviceEventEmitter, NativeModules} from 'react-native';
+import {createCookieAdapter, type CookieNative} from './cookie-adapter';
+import type {EventEmitterLike} from './events';
+import {createImportAdapter, type ImportNative} from './import-adapter';
+import {createPlayerAdapter, type PlayerNative} from './player-adapter';
+import {createShareAdapter, type ShareNative} from './share-adapter';
+
+/**
+ * Composition root нативного слоя (ARCHITECTURE P7): единственное место, где читается
+ * `NativeModules`. Выше по слоям используются только порты.
+ */
+
+type NativeShape = {
+  Player?: PlayerNative;
+  AudioImport?: ImportNative['AudioImport'];
+  LinkImport?: ImportNative['LinkImport'];
+  WebCapture?: ImportNative['WebCapture'];
+  ShareImport?: ShareNative;
+  CookieHarvester?: CookieNative;
+};
+
+const native = NativeModules as unknown as NativeShape;
+
+const events: EventEmitterLike = {
+  addListener: (event, listener) => DeviceEventEmitter.addListener(event, listener),
+};
+
+export const playerPort = createPlayerAdapter(native.Player, events);
+export const importPort = createImportAdapter({
+  AudioImport: native.AudioImport,
+  LinkImport: native.LinkImport,
+  WebCapture: native.WebCapture,
+});
+export const sharePort = createShareAdapter(native.ShareImport, events);
+export const cookiePort = createCookieAdapter(native.CookieHarvester);

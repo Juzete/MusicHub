@@ -1,0 +1,39 @@
+import type {ImportUseCases} from '../../application/import/import-use-cases';
+import {createPlayerStore, type PlayerStore} from '../../application/player/player-store';
+import type {PlaybackUseCases} from '../../application/player/use-cases';
+import type {AppServices} from '../../app/providers';
+
+/**
+ * Фейковые сервисы для RNTL-тестов экранов: состояние задаётся напрямую в store,
+ * действия — безопасные no-op (экраны проверяются на отрисовку состояний).
+ */
+
+const playback: PlaybackUseCases = {
+  addTrack: async () => {},
+  restore: async () => {},
+  playAlbum: async () => {},
+  toggle: async () => {},
+  next: async () => {},
+  removeTrack: async () => {},
+  openTrackEditor: () => {},
+  closeTrackEditor: () => {},
+  applyEq: async () => {},
+  applyTrim: async () => {},
+  attach: () => () => {},
+};
+
+const importer: ImportUseCases = {
+  extractAndAdd: async () => {},
+  resolveLink: async () => {},
+  consumeShare: async () => {},
+  loadCookieStatus: async () => {},
+  readClipboard: async () => null,
+  collectCookies: async () => {},
+  clearCookies: async () => {},
+  onPendingShare: () => () => {},
+};
+
+export function createTestServices(): {store: PlayerStore; services: AppServices} {
+  const store = createPlayerStore();
+  return {store, services: {store, playback, importer}};
+}

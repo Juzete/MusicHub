@@ -1,0 +1,62 @@
+{
+  "rule": "album.durationLabel",
+  "source": "characterisation of mobile/App.tsx:151-162 (Фаза 0; поведение не меняется)",
+  "cases": [
+    {
+      "name": "без трима",
+      "input": { "durationMs": 15000 },
+      "expected": "15.0 с"
+    },
+    {
+      "name": "без трима, дробная длительность",
+      "input": { "durationMs": 10500 },
+      "expected": "10.5 с"
+    },
+    {
+      "name": "нулевая длительность",
+      "input": { "durationMs": 0 },
+      "expected": "0.0 с"
+    },
+    {
+      "name": "конец трима равен длительности — это не трим",
+      "input": { "durationMs": 15000, "trimStartMs": 0, "trimEndMs": 15000 },
+      "expected": "15.0 с"
+    },
+    {
+      "name": "обрезано начало",
+      "input": { "durationMs": 15000, "trimStartMs": 5000, "trimEndMs": 0 },
+      "expected": "10.0 с из 15.0"
+    },
+    {
+      "name": "обрезан конец",
+      "input": { "durationMs": 15000, "trimStartMs": 0, "trimEndMs": 10000 },
+      "expected": "10.0 с из 15.0"
+    },
+    {
+      "name": "обрезаны обе границы",
+      "input": { "durationMs": 15000, "trimStartMs": 3000, "trimEndMs": 12000 },
+      "expected": "9.0 с из 15.0"
+    },
+    {
+      "name": "конец за пределами длительности — текущее поведение",
+      "input": { "durationMs": 15000, "trimStartMs": 3000, "trimEndMs": 20000 },
+      "expected": "17.0 с из 15.0"
+    },
+    {
+      "name": "начало за пределами длительности — текущее поведение",
+      "input": { "durationMs": 15000, "trimStartMs": 20000, "trimEndMs": 0 },
+      "expected": "0.0 с из 15.0"
+    },
+    {
+      "name": "обрезано начало при дробной длительности",
+      "input": { "durationMs": 10500, "trimStartMs": 500, "trimEndMs": 0 },
+      "expected": "10.0 с из 10.5"
+    }
+  ],
+  "seconds": [
+    { "input": 0, "expected": "0.0" },
+    { "input": 1000, "expected": "1.0" },
+    { "input": 1500, "expected": "1.5" },
+    { "input": 10000, "expected": "10.0" }
+  ]
+}

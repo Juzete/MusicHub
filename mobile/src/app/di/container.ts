@@ -1,0 +1,38 @@
+import {open} from '@op-engineering/op-sqlite';
+import {createMMKV} from 'react-native-mmkv';
+import {createImportUseCases} from '../../application/import/import-use-cases';
+import {createPlayerStore} from '../../application/player/player-store';
+import {createPlayerUseCases} from '../../application/player/use-cases';
+import {cookiePort, importPort, playerPort, sharePort} from '../../infrastructure/native';
+import {createAlbumRepository} from '../../infrastructure/storage/album-repository';
+import type {AppServices} from '../providers';
+
+/**
+ * Composition root приложения (ARCHITECTURE P7): единственное место, где конкретные
+ * адаптеры и хранилище связываются с use-case'ами. UI получает готовые сценарии и store.
+ */
+
+export const playerStore = createPlayerStore();
+
+/** Album metadata — SQLite (op-sqlite); index/position — MMKV (ARCHITECTURE §8). */
+const storage = createAlbumRepository(open({name: 'musichub.db'}), createMMKV({id: 'musichub'}));
+
+export const playback = createPlayerUseCases({
+  port: playerPort,
+  store: playerStore,
+  storage,
+});
+
+export const importer = createImportUseCases({
+  store: playerStore,
+  playback,
+  importPort,
+  sharePort,
+  cookiePort,
+});
+
+export const services: AppServices = {
+  store: playerStore,
+  playback,
+  importer,
+};

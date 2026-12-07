@@ -1,0 +1,10 @@
+{
+  "index": 1,
+  "title": "Sample",
+  "isPlaying": true,
+  "positionMs": 4880,
+  "queueSize": 2,
+  "trimStartMs": 1000,
+  "trimEndMs": 9000,
+  "effectiveDurationMs": 8000
+}
