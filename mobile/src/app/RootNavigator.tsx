@@ -83,7 +83,6 @@ export function RootNavigator() {
 
   const openAlbum = async (albumId: string) => {
     await playback.openAlbum(albumId);
-    await playback.playAlbum();
     navigate({name: 'album', albumId});
   };
 
@@ -132,6 +131,8 @@ export function RootNavigator() {
           onAdd={() => navigate({name: 'add-track'})}
           onSearch={() => navigate({name: 'search'})}
           onOpenPlayer={() => navigate({name: 'player'})}
+          onPlayAlbum={() => playback.playAlbum()}
+          onPlayTrack={index => playback.playTrackAt(index)}
           onOpenTrack={openTrack}
         />
       )}

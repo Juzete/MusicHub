@@ -18,6 +18,8 @@ export type PlayerStoreState = {
   albums: Album[];
   albumCounts: Record<string, number>;
   currentAlbumId: string | null;
+  /** Альбом, который сейчас загружен в нативный плеер (может отличаться от просматриваемого). */
+  playingAlbumId: string | null;
   queue: Track[];
   player: PlayerState | null;
   busy: boolean;
@@ -40,6 +42,7 @@ export function createPlayerStore(): PlayerStore {
     albums: [],
     albumCounts: {},
     currentAlbumId: null,
+    playingAlbumId: null,
     queue: [],
     player: null,
     busy: false,

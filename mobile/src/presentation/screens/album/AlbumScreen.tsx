@@ -1,4 +1,4 @@
-import React, {useMemo, useRef} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {Animated, FlatList, PanResponder, Pressable, StyleSheet, Text, View} from 'react-native';
 import {durationLabel} from '../../../domain/album/duration';
 import type {Track} from '../../../domain/album/types';
@@ -11,13 +11,18 @@ import {PlayerBar} from '../player/PlayerBar';
 
 const ROW_HEIGHT = 64;
 
-/** Деталь альбома: треки, запуск/правка, перестановка перетаскиванием за ручку ≡. */
+/**
+ * Деталь альбома: просмотр/правка. Тап по треку играет его, long-press — выбор трека(ов),
+ * перетаскивание за ручку ≡ меняет порядок. «Запустить альбом» — явный старт.
+ */
 export function AlbumScreen({
   albumId,
   onBack,
   onAdd,
   onSearch,
   onOpenPlayer,
+  onPlayAlbum,
+  onPlayTrack,
   onOpenTrack,
 }: {
   albumId: string;
@@ -25,11 +30,47 @@ export function AlbumScreen({
   onAdd: () => void;
   onSearch: () => void;
   onOpenPlayer: () => void;
+  onPlayAlbum: () => void;
+  onPlayTrack: (index: number) => void;
   onOpenTrack: (index: number) => void;
 }) {
-  const {queue, player, status, albums} = useAppState();
+  const {queue, player, status, albums, playingAlbumId} = useAppState();
   const {playback} = useAppServices();
   const album = albums.find(item => item.id === albumId);
+  const isPlayingThisAlbum = playingAlbumId === albumId;
+
+  const [selected, setSelected] = useState<number[]>([]);
+  const selectionMode = selected.length > 0;
+
+  const toggleSelection = (index: number) => {
+    setSelected(previous =>
+      previous.includes(index) ? previous.filter(item => item !== index) : [...previous, index],
+    );
+  };
+
+  const handlePress = (index: number) => {
+    if (selectionMode) {
+      toggleSelection(index);
+    } else {
+      onPlayTrack(index);
+    }
+  };
+
+  const handleLongPress = (index: number) => {
+    toggleSelection(index);
+  };
+
+  const deleteSelected = async () => {
+    const indices = [...selected].sort((a, b) => a - b);
+    setSelected([]);
+    await playback.removeTracks(indices);
+  };
+
+  const editSelected = () => {
+    const index = selected[0];
+    setSelected([]);
+    onOpenTrack(index);
+  };
 
   return (
     <Screen>
@@ -66,9 +107,55 @@ export function AlbumScreen({
         </Pressable>
       </View>
 
+      {selectionMode ? (
+        <View style={styles.selectionBar}>
+          <Text style={styles.selectionTitle}>Выбрано: {selected.length}</Text>
+          <View style={styles.selectionActions}>
+            {selected.length === 1 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Настроить"
+                onPress={editSelected}
+                style={styles.selectionButton}
+              >
+                <Text style={styles.selectionLabel}>Настроить</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Удалить"
+              onPress={deleteSelected}
+              style={[styles.selectionButton, styles.dangerButton]}
+            >
+              <Text style={styles.selectionLabel}>Удалить</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Отмена"
+              onPress={() => setSelected([])}
+              style={styles.selectionButton}
+            >
+              <Text style={styles.selectionLabel}>Отмена</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : queue.length > 0 ? (
+        <View style={styles.playRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Запустить альбом"
+            onPress={onPlayAlbum}
+            style={styles.playAlbumButton}
+          >
+            <Text style={styles.playAlbumLabel}>▶ Запустить альбом</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       <FlatList
         data={queue}
         keyExtractor={item => item.path}
+        extraData={selected}
         contentContainerStyle={queue.length === 0 ? styles.emptyList : styles.list}
         ListEmptyComponent={
           <Text style={styles.muted}>
@@ -80,9 +167,11 @@ export function AlbumScreen({
             track={item}
             index={index}
             count={queue.length}
-            isCurrent={player?.index === index}
+            selected={selected.includes(index)}
+            isCurrent={isPlayingThisAlbum && player?.index === index}
             isPlaying={player?.isPlaying === true}
-            onOpen={() => onOpenTrack(index)}
+            onPress={() => handlePress(index)}
+            onLongPress={() => handleLongPress(index)}
             onMove={playback.moveTrack}
           />
         )}
@@ -97,17 +186,21 @@ function TrackRow({
   track,
   index,
   count,
+  selected,
   isCurrent,
   isPlaying,
-  onOpen,
+  onPress,
+  onLongPress,
   onMove,
 }: {
   track: Track;
   index: number;
   count: number;
+  selected: boolean;
   isCurrent: boolean;
   isPlaying: boolean;
-  onOpen: () => void;
+  onPress: () => void;
+  onLongPress: () => void;
   onMove: (from: number, to: number) => void;
 }) {
   const translateY = useRef(new Animated.Value(0)).current;
@@ -131,11 +224,14 @@ function TrackRow({
     [count, index, onMove, translateY],
   );
 
-  const duration = durationLabel(track);
-
   return (
     <Animated.View
-      style={[styles.row, isCurrent && styles.rowCurrent, {transform: [{translateY}]}]}
+      style={[
+        styles.row,
+        isCurrent && styles.rowCurrent,
+        selected && styles.rowSelected,
+        {transform: [{translateY}]},
+      ]}
     >
       <View
         {...pan.panHandlers}
@@ -146,19 +242,21 @@ function TrackRow({
         <Text style={styles.handleText}>≡</Text>
       </View>
       <Text style={[styles.rowIndex, isCurrent && styles.rowIndexCurrent]}>
-        {isCurrent && isPlaying ? '▶' : index + 1}
+        {selected ? '✓' : isCurrent && isPlaying ? '▶' : index + 1}
       </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={track.title}
-        onPress={onOpen}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={400}
         style={styles.rowBody}
       >
         <Text style={styles.rowTitle} numberOfLines={1}>
           {track.title}
         </Text>
         <Text style={styles.rowMeta}>
-          {duration} · {track.eqPreset}
+          {durationLabel(track)} · {track.eqPreset}
         </Text>
       </Pressable>
     </Animated.View>
@@ -176,10 +274,36 @@ const styles = StyleSheet.create({
   backButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
   back: {color: colors.textPrimary, fontSize: 30, lineHeight: 34},
   headerText: {flex: 1, paddingRight: 12},
-  searchButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
-  searchLabel: {fontSize: 18},
   title: {color: colors.textPrimary, fontSize: typography.heading, fontWeight: '700'},
   mood: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
+  searchButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
+  searchLabel: {fontSize: 18},
+  playRow: {paddingHorizontal: 16, paddingTop: 10},
+  playAlbumButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  playAlbumLabel: {color: colors.textPrimary, fontSize: typography.label, fontWeight: '600'},
+  selectionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  selectionTitle: {color: colors.textPrimary, fontSize: typography.label, fontWeight: '600'},
+  selectionActions: {flexDirection: 'row', gap: 8},
+  selectionButton: {
+    backgroundColor: colors.control,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  dangerButton: {backgroundColor: colors.danger},
+  selectionLabel: {color: colors.textPrimary, fontSize: typography.caption},
   list: {paddingHorizontal: 12, paddingBottom: 12},
   emptyList: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32},
   row: {
@@ -191,6 +315,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   rowCurrent: {backgroundColor: colors.currentRow},
+  rowSelected: {backgroundColor: colors.surfaceRaised},
   handle: {width: 32, height: ROW_HEIGHT, alignItems: 'center', justifyContent: 'center'},
   handleText: {color: colors.textPlaceholder, fontSize: 20},
   rowIndex: {

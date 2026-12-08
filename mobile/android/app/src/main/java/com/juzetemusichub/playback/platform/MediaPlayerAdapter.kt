@@ -24,7 +24,12 @@ class MediaPlayerAdapter(
   private var equalizer: Equalizer? = null
 
   val hasPlayer: Boolean get() = player != null
-  val isPlaying: Boolean get() = player?.isPlaying == true
+  val isPlaying: Boolean get() = try {
+    player?.isPlaying == true
+  } catch (_: IllegalStateException) {
+    // The player can be mid-release/prepare while the service or UI asks; treat it as paused.
+    false
+  }
   val eqAvailable: Boolean get() = equalizer != null
   val bandCount: Int get() = equalizer?.numberOfBands?.toInt() ?: 0
 
@@ -35,11 +40,15 @@ class MediaPlayerAdapter(
       setAudioAttributes(attributes)
       setOnCompletionListener { onCompletion() }
       setOnPreparedListener {
-        val start = if (startAtMs > 0) startAtMs else track.trimStartMs
-        if (start > 0) seekTo(start.coerceAtMost(duration))
-        attachEqualizer(audioSessionId, track.eq)
-        if (autoplay) start()
-        onPrepared()
+        try {
+          val start = if (startAtMs > 0) startAtMs else track.trimStartMs
+          if (start > 0) seekTo(start.coerceAtMost(duration))
+          attachEqualizer(audioSessionId, track.eq)
+          if (autoplay) start()
+          onPrepared()
+        } catch (_: IllegalStateException) {
+          // This instance was replaced or released while preparing; the new one owns playback.
+        }
       }
       setDataSource(track.path)
       prepareAsync()
@@ -47,15 +56,24 @@ class MediaPlayerAdapter(
   }
 
   fun play() {
-    player?.start()
+    try {
+      player?.start()
+    } catch (_: IllegalStateException) {
+    }
   }
 
   fun pause() {
-    player?.takeIf { it.isPlaying }?.pause()
+    try {
+      player?.takeIf { it.isPlaying }?.pause()
+    } catch (_: IllegalStateException) {
+    }
   }
 
   fun seekTo(positionMs: Int) {
-    player?.seekTo(positionMs)
+    try {
+      player?.seekTo(positionMs)
+    } catch (_: IllegalStateException) {
+    }
   }
 
   fun setVolume(value: Float) {

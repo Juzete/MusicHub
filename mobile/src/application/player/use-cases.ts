@@ -1,8 +1,10 @@
 import {resolveAlbumTracks} from '../../domain/album/queue';
 import {moveTrack as reorderTracks} from '../../domain/album/reorder';
 import {newAlbum, type Album, type Track} from '../../domain/album/types';
+import {EQ_PRESETS, clampEq, type EqPreset} from '../../domain/eq/presets';
+import {MIN_TRIM_LENGTH_MS} from '../../domain/trim/rules';
 import {toAppError} from '../../ports/errors';
-import type {EqPatch, PlayerPort, TrimPatch} from '../../ports/player-port';
+import type {EqPatch, EqState, PlayerPort, TrimPatch, TrimState} from '../../ports/player-port';
 import type {StoragePort} from '../../ports/storage-port';
 import type {PlayerStore} from './player-store';
 
@@ -11,9 +13,11 @@ export type PlaybackUseCases = ReturnType<typeof createPlayerUseCases>;
 const DEFAULT_ALBUM_TITLE = 'Мой альбом';
 
 /**
- * Сценарии библиотеки/альбомов и воспроизведения (ADR-0009). Единственный владелец очереди на
- * JS-стороне — нативный движок; `queue` в store — его проекция, а треки/альбомы/позиция
- * сохраняются в SQLite + MMKV через порт.
+ * Сценарии библиотеки/альбомов и воспроизведения (ADR-0009, ADR-0014).
+ *
+ * Просмотр альбома и воспроизведение разделены: `openAlbum` только читает треки для UI и не трогает
+ * нативный плеер, поэтому переход между альбомами не обрывает текущий трек. Звук меняют лишь явные
+ * действия — `playAlbum`, `playTrackAt`, `playTrack`.
  */
 export function createPlayerUseCases({
   port,
@@ -25,6 +29,12 @@ export function createPlayerUseCases({
   storage: StoragePort;
 }) {
   const {getState, set} = store;
+
+  /** Просматриваемый альбом совпадает с тем, что загружен в плеер. */
+  const isPlayingViewedAlbum = () => {
+    const {currentAlbumId, playingAlbumId} = getState();
+    return currentAlbumId !== null && currentAlbumId === playingAlbumId;
+  };
 
   const persistTracks = async (tracks: Track[]) => {
     try {
@@ -63,7 +73,7 @@ export function createPlayerUseCases({
     return album.id;
   };
 
-  /** Открывает альбом: резолвит очередь по библиотеке и отдаёт её нативному движку. */
+  /** Открывает альбом для просмотра/правки. Нативный плеер не трогает. */
   const openAlbum = async (albumId: string) => {
     if (albumId === getState().currentAlbumId) {
       return;
@@ -76,22 +86,23 @@ export function createPlayerUseCases({
       orderedPaths = [];
     }
     const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
-    // Read the saved position BEFORE `setQueue`: the queue event reports index/position 0, and the
-    // `attach` subscription would otherwise persist those zeros over the real stored value
-    // (ARCHITECTURE §8.1).
-    const index = storage.loadIndex(albumId);
-    const position = storage.loadPosition(albumId);
     set({currentAlbumId: albumId, queue, editIndex: null, eq: null, trim: null});
-    if (!port.available) {
+  };
+
+  /** Загружает просматриваемый альбом в нативный плеер (пауза на сохранённой позиции). */
+  const loadViewedAlbumIntoPlayer = async () => {
+    const {currentAlbumId, queue} = getState();
+    if (currentAlbumId === null || !port.available) {
       return;
     }
-    try {
-      set({player: await port.setQueue(queue)});
-      if (index > 0 || position > 0) {
-        set({player: await port.restoreAt(index, position)});
-      }
-    } catch (error) {
-      set({status: `Альбом не восстановился: ${toAppError(error).message}`});
+    // Read the saved position BEFORE `setQueue`: the queue event reports index/position 0 and the
+    // `attach` subscription would otherwise persist zeros over the real stored value (§8.1).
+    const index = storage.loadIndex(currentAlbumId);
+    const position = storage.loadPosition(currentAlbumId);
+    set({player: await port.setQueue(queue)});
+    set({playingAlbumId: currentAlbumId});
+    if (index > 0 || position > 0) {
+      set({player: await port.restoreAt(index, position)});
     }
   };
 
@@ -125,11 +136,13 @@ export function createPlayerUseCases({
     set({albums, tracks, albumCounts});
     if (albums.length === 0) {
       await openAlbum(await ensureDefaultAlbum());
+      await loadViewedAlbumIntoPlayer();
       return;
     }
     const current = storage.loadCurrentAlbumId();
     const albumId = current && albums.some(album => album.id === current) ? current : albums[0].id;
     await openAlbum(albumId);
+    await loadViewedAlbumIntoPlayer();
   };
 
   const addTrack = async (track: Track) => {
@@ -158,7 +171,7 @@ export function createPlayerUseCases({
 
     const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
     set({queue});
-    if (port.available) {
+    if (port.available && isPlayingViewedAlbum()) {
       try {
         set({player: await port.syncQueue(queue)});
       } catch (error) {
@@ -180,29 +193,46 @@ export function createPlayerUseCases({
       return null;
     }
     await openAlbum(albumId);
-    if (port.available) {
-      const index = getState().queue.findIndex(track => track.path === path);
-      if (index >= 0) {
-        try {
-          set({player: await port.restoreAt(index, 0)});
-          set({player: await port.play()});
-        } catch (error) {
-          set({status: `Не играет: ${toAppError(error).message}`});
-        }
-      }
+    const index = getState().queue.findIndex(track => track.path === path);
+    if (index >= 0) {
+      await playTrackAt(index);
     }
     return albumId;
   };
 
+  /** Явный запуск просматриваемого альбома с сохранённой позиции. */
   const playAlbum = async () => {
-    if (!port.available) {
+    const {currentAlbumId, queue, playingAlbumId} = getState();
+    if (!port.available || currentAlbumId === null) {
       return;
     }
-    if (getState().queue.length === 0) {
+    if (queue.length === 0) {
       set({status: 'Альбом пуст'});
       return;
     }
     try {
+      if (playingAlbumId !== currentAlbumId) {
+        await loadViewedAlbumIntoPlayer();
+      }
+      set({player: await port.play()});
+    } catch (error) {
+      set({status: `Не играет: ${toAppError(error).message}`});
+    }
+  };
+
+  /** Играет трек по индексу просматриваемого альбома (тап по строке). */
+  const playTrackAt = async (index: number) => {
+    const {currentAlbumId, queue, playingAlbumId} = getState();
+    if (!port.available || currentAlbumId === null || queue.length === 0) {
+      return;
+    }
+    const target = Math.max(0, Math.min(index, queue.length - 1));
+    try {
+      if (playingAlbumId !== currentAlbumId) {
+        set({player: await port.setQueue(queue)});
+        set({playingAlbumId: currentAlbumId});
+      }
+      set({player: await port.restoreAt(target, 0)});
       set({player: await port.play()});
     } catch (error) {
       set({status: `Не играет: ${toAppError(error).message}`});
@@ -211,9 +241,6 @@ export function createPlayerUseCases({
 
   const toggle = async () => {
     if (!port.available) {
-      return;
-    }
-    if (getState().queue.length === 0) {
       return;
     }
     try {
@@ -257,107 +284,39 @@ export function createPlayerUseCases({
     }
   };
 
-  const removeTrack = async (index: number) => {
-    const {queue, currentAlbumId} = getState();
-    if (currentAlbumId === null) {
+  /** Удаляет несколько треков из просматриваемого альбома (мультивыбор). */
+  const removeTracks = async (indices: number[]) => {
+    const {queue, currentAlbumId, playingAlbumId} = getState();
+    if (currentAlbumId === null || indices.length === 0) {
       return;
     }
-    const nextQueue = queue.filter((_, i) => i !== index);
+    const remove = new Set(indices);
+    if (port.available && playingAlbumId === currentAlbumId) {
+      // Descending order keeps the remaining native indices valid.
+      for (const index of [...indices].sort((a, b) => b - a)) {
+        try {
+          set({player: await port.removeTrack(index)});
+        } catch {
+          // The native queue may already be empty; the JS projection below stays authoritative.
+        }
+      }
+    }
+    const nextQueue = queue.filter((_, index) => !remove.has(index));
     set({
       queue: nextQueue,
       albumCounts: {...getState().albumCounts, [currentAlbumId]: nextQueue.length},
       editIndex: null,
-      status: 'Трек удалён из альбома',
+      status: indices.length > 1 ? 'Треки удалены' : 'Трек удалён из альбома',
     });
     await storage.saveAlbumTracks(
       currentAlbumId,
       nextQueue.map(track => track.path),
     );
-    if (!port.available) {
-      return;
-    }
-    try {
-      set({player: await port.removeTrack(index)});
-    } catch (error) {
-      set({status: `Не удалилось: ${toAppError(error).message}`});
-    }
   };
 
-  const openTrackEditor = (index: number) => {
-    set({editIndex: index});
-    port
-      .getEq(index)
-      .then(eq => {
-        if (getState().editIndex === index) {
-          set({eq});
-        }
-      })
-      .catch(() => {
-        if (getState().editIndex === index) {
-          set({eq: null});
-        }
-      });
-    port
-      .getTrim(index)
-      .then(trim => {
-        if (getState().editIndex === index) {
-          set({trim});
-        }
-      })
-      .catch(() => {
-        if (getState().editIndex === index) {
-          set({trim: null});
-        }
-      });
-  };
+  const removeTrack = (index: number) => removeTracks([index]);
 
-  const closeTrackEditor = () => set({editIndex: null, eq: null, trim: null});
-
-  const applyEq = async (options: EqPatch) => {
-    const {editIndex, queue, tracks} = getState();
-    if (!port.available || editIndex === null) {
-      return;
-    }
-    try {
-      const eq = await port.setEq(editIndex, options);
-      set({eq});
-      const edited = queue[editIndex];
-      const patch = {eqPreset: eq.preset, eqLow: eq.low, eqMid: eq.mid, eqHigh: eq.high};
-      const nextQueue = queue.map((track, i) => (i === editIndex ? {...track, ...patch} : track));
-      const nextTracks = tracks.map(track =>
-        track.path === edited.path ? {...track, ...patch} : track,
-      );
-      set({queue: nextQueue, tracks: nextTracks});
-      await persistTracks(nextTracks);
-    } catch (error) {
-      set({status: `Эквалайзер не применился: ${toAppError(error).message}`});
-    }
-  };
-
-  const applyTrim = async (patch: TrimPatch) => {
-    const {editIndex, queue, tracks} = getState();
-    if (!port.available || editIndex === null) {
-      return;
-    }
-    try {
-      const trim = await port.setTrim(editIndex, patch);
-      set({trim});
-      const edited = queue[editIndex];
-      const trimPatch = {trimStartMs: trim.startMs, trimEndMs: trim.endMs};
-      const nextQueue = queue.map((track, i) =>
-        i === editIndex ? {...track, ...trimPatch} : track,
-      );
-      const nextTracks = tracks.map(track =>
-        track.path === edited.path ? {...track, ...trimPatch} : track,
-      );
-      set({queue: nextQueue, tracks: nextTracks});
-      await persistTracks(nextTracks);
-    } catch (error) {
-      set({status: `Трим не применился: ${toAppError(error).message}`});
-    }
-  };
-
-  /** Переставляет треки в открытом альбоме; нативная очередь двигается тем же правилом. */
+  /** Переставляет треки в просматриваемом альбоме; нативную очередь двигает, если она его играет. */
   const moveTrack = async (from: number, to: number) => {
     const {queue, currentAlbumId} = getState();
     if (currentAlbumId === null) {
@@ -372,7 +331,7 @@ export function createPlayerUseCases({
       currentAlbumId,
       nextQueue.map(track => track.path),
     );
-    if (!port.available) {
+    if (!port.available || !isPlayingViewedAlbum()) {
       return;
     }
     try {
@@ -382,11 +341,155 @@ export function createPlayerUseCases({
     }
   };
 
-  /** Подписка на состояние натива; заодно сохраняет индекс и позицию в MMKV по текущему альбому. */
+  /** Редактор трека работает по Track из SQLite, поэтому не требует, чтобы альбом играл. */
+  const openTrackEditor = (index: number) => {
+    const track = getState().queue[index];
+    if (!track) {
+      return;
+    }
+    const durationMs = track.durationMs;
+    const startMs = track.trimStartMs ?? 0;
+    const endMs = track.trimEndMs && track.trimEndMs > 0 ? track.trimEndMs : durationMs;
+    const isCurrent = isPlayingViewedAlbum() && getState().player?.index === index;
+    set({
+      editIndex: index,
+      eq: {
+        index,
+        isCurrent,
+        available: true,
+        bands: 3,
+        preset: track.eqPreset,
+        low: track.eqLow,
+        mid: track.eqMid,
+        high: track.eqHigh,
+      },
+      trim: {
+        index,
+        startMs,
+        endMs,
+        durationMs,
+        effectiveMs: Math.max(0, endMs - startMs),
+        isCurrent,
+      },
+    });
+  };
+
+  const closeTrackEditor = () => set({editIndex: null, eq: null, trim: null});
+
+  const applyEq = async (patch: EqPatch) => {
+    const {editIndex, queue, tracks} = getState();
+    if (editIndex === null) {
+      return;
+    }
+    const track = queue[editIndex];
+    if (!track) {
+      return;
+    }
+    let preset = track.eqPreset;
+    let low = track.eqLow;
+    let mid = track.eqMid;
+    let high = track.eqHigh;
+    if (patch.preset) {
+      const values = EQ_PRESETS[patch.preset as EqPreset];
+      if (values) {
+        preset = values.preset;
+        low = values.low;
+        mid = values.mid;
+        high = values.high;
+      }
+    }
+    if (patch.low !== undefined) {
+      low = clampEq(patch.low);
+      preset = 'custom';
+    }
+    if (patch.mid !== undefined) {
+      mid = clampEq(patch.mid);
+      preset = 'custom';
+    }
+    if (patch.high !== undefined) {
+      high = clampEq(patch.high);
+      preset = 'custom';
+    }
+    const eq: EqState = {
+      index: editIndex,
+      isCurrent: isPlayingViewedAlbum() && getState().player?.index === editIndex,
+      available: true,
+      bands: 3,
+      preset,
+      low,
+      mid,
+      high,
+    };
+    set({eq});
+    const edited = {eqPreset: preset, eqLow: low, eqMid: mid, eqHigh: high};
+    const nextQueue = queue.map((item, i) => (i === editIndex ? {...item, ...edited} : item));
+    const nextTracks = tracks.map(item => (item.path === track.path ? {...item, ...edited} : item));
+    set({queue: nextQueue, tracks: nextTracks});
+    await persistTracks(nextTracks);
+    if (port.available && isPlayingViewedAlbum()) {
+      try {
+        if (patch.preset) {
+          await port.setEq(editIndex, {preset});
+        } else {
+          await port.setEq(editIndex, {low, mid, high});
+        }
+      } catch {
+        // Audible application is best-effort; the Track stays the source of truth.
+      }
+    }
+  };
+
+  const applyTrim = async (patch: TrimPatch) => {
+    const {editIndex, queue, tracks} = getState();
+    if (editIndex === null) {
+      return;
+    }
+    const track = queue[editIndex];
+    if (!track) {
+      return;
+    }
+    const durationMs = track.durationMs;
+    let startMs = Math.max(0, Math.min(durationMs, patch.startMs ?? track.trimStartMs ?? 0));
+    let endMs =
+      patch.endMs ?? (track.trimEndMs && track.trimEndMs > 0 ? track.trimEndMs : durationMs);
+    if (endMs <= 0 || endMs > durationMs) {
+      endMs = durationMs;
+    }
+    if (endMs - startMs < MIN_TRIM_LENGTH_MS) {
+      if (patch.startMs !== undefined) {
+        startMs = Math.max(0, endMs - MIN_TRIM_LENGTH_MS);
+      } else {
+        endMs = Math.min(durationMs, startMs + MIN_TRIM_LENGTH_MS);
+      }
+    }
+    const trim: TrimState = {
+      index: editIndex,
+      startMs,
+      endMs,
+      durationMs,
+      effectiveMs: Math.max(0, endMs - startMs),
+      isCurrent: isPlayingViewedAlbum() && getState().player?.index === editIndex,
+    };
+    set({trim});
+    const edited = {trimStartMs: startMs, trimEndMs: endMs};
+    const nextQueue = queue.map((item, i) => (i === editIndex ? {...item, ...edited} : item));
+    const nextTracks = tracks.map(item => (item.path === track.path ? {...item, ...edited} : item));
+    set({queue: nextQueue, tracks: nextTracks});
+    await persistTracks(nextTracks);
+    if (port.available && isPlayingViewedAlbum()) {
+      try {
+        await port.setTrim(editIndex, {startMs, endMs});
+      } catch {
+        // Best-effort audible application; the Track stays the source of truth.
+      }
+    }
+  };
+
+  /** Подписка на состояние натива; сохраняет индекс/позицию по альбому, который реально играет. */
   const attach = () =>
     port.subscribe(state => {
       set({player: state});
-      const albumId = getState().currentAlbumId;
+      const albumId = getState().playingAlbumId;
       if (albumId) {
         storage.saveIndex(albumId, state.index);
         storage.savePosition(albumId, state.positionMs);
@@ -399,12 +502,14 @@ export function createPlayerUseCases({
     createAlbum,
     openAlbum,
     playTrack,
+    playTrackAt,
     playAlbum,
     toggle,
     next,
     previous,
     seek,
     removeTrack,
+    removeTracks,
     moveTrack,
     openTrackEditor,
     closeTrackEditor,

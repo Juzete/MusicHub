@@ -1,5 +1,5 @@
 import React from 'react';
-import {screen} from '@testing-library/react-native';
+import {fireEvent, screen, waitFor} from '@testing-library/react-native';
 import type {Album, Track} from '../../../domain/album/types';
 import type {PlayerStoreState} from '../../../application/player/player-store';
 import {renderWithServices} from '../../test-utils/renderWithServices';
@@ -35,6 +35,8 @@ async function renderScreen(state?: Partial<PlayerStoreState>) {
       onAdd={() => {}}
       onSearch={() => {}}
       onOpenPlayer={() => {}}
+      onPlayAlbum={() => {}}
+      onPlayTrack={() => {}}
       onOpenTrack={() => {}}
     />,
     services,
@@ -65,5 +67,14 @@ describe('AlbumScreen', () => {
     await renderScreen({status: 'Ошибка IMPORT_FAILED: boom'});
 
     expect(screen.getByText(/Ошибка IMPORT_FAILED/)).toBeTruthy();
+  });
+
+  it('long-press выбирает трек и показывает действия', async () => {
+    await renderScreen({queue: [track1, track2]});
+
+    fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
+
+    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    expect(screen.getByRole('button', {name: 'Удалить'})).toBeTruthy();
   });
 });

@@ -124,18 +124,46 @@ describe('createPlayerStore', () => {
 });
 
 describe('createPlayerUseCases', () => {
-  it('addTrack добавляет трек в библиотеку, дефолтный альбом и очередь', async () => {
+  it('openAlbum загружает треки, но не трогает нативный плеер', async () => {
     const store = createPlayerStore();
+    store.set({tracks: [track], albums: [album]});
+    const port = fakePort();
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({loadAlbumTracks: async () => [track.path]}),
+    });
+
+    await useCases.openAlbum('album-1');
+
+    expect(store.getState().currentAlbumId).toBe('album-1');
+    expect(store.getState().queue).toEqual([track]);
+    expect(port.setQueue).not.toHaveBeenCalled();
+  });
+
+  it('addTrack синхронизирует очередь, если просматриваемый альбом играет', async () => {
+    const store = createPlayerStore();
+    store.set({albums: [album], currentAlbumId: 'album-1', playingAlbumId: 'album-1'});
     const port = fakePort();
     const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
 
     await useCases.addTrack(track);
 
-    expect(store.getState().tracks).toEqual([track]);
-    expect(store.getState().albums).toHaveLength(1);
-    expect(store.getState().currentAlbumId).toBe(store.getState().albums[0].id);
     expect(store.getState().queue).toEqual([track]);
+    expect(store.getState().albumCounts['album-1']).toBe(1);
     expect(port.syncQueue).toHaveBeenCalledWith([track]);
+  });
+
+  it('addTrack без воспроизведения не трогает нативную очередь', async () => {
+    const store = createPlayerStore();
+    store.set({albums: [album], currentAlbumId: 'album-1'});
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.addTrack(track);
+
+    expect(store.getState().queue).toEqual([track]);
+    expect(port.syncQueue).not.toHaveBeenCalled();
   });
 
   it('createAlbum добавляет альбом, делает его текущим и открывает пустым', async () => {
@@ -149,7 +177,52 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().albums[0]).toMatchObject({title: 'Драйв', moodTag: 'бодро'});
     expect(store.getState().currentAlbumId).toBe(store.getState().albums[0].id);
     expect(store.getState().queue).toEqual([]);
-    expect(port.setQueue).toHaveBeenCalledWith([]);
+    expect(port.setQueue).not.toHaveBeenCalled();
+  });
+
+  it('playAlbum грузит просматриваемый альбом в плеер и играет', async () => {
+    const store = createPlayerStore();
+    store.set({albums: [album], currentAlbumId: 'album-1', queue: [track]});
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.playAlbum();
+
+    expect(store.getState().playingAlbumId).toBe('album-1');
+    expect(port.setQueue).toHaveBeenCalledWith([track]);
+    expect(port.play).toHaveBeenCalled();
+  });
+
+  it('playAlbum на пустом альбоме не вызывает порт', async () => {
+    const store = createPlayerStore();
+    store.set({albums: [album], currentAlbumId: 'album-1', queue: []});
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.playAlbum();
+
+    expect(port.play).not.toHaveBeenCalled();
+    expect(store.getState().status).toBe('Альбом пуст');
+  });
+
+  it('playTrackAt из другого альбома грузит очередь и играет с индекса', async () => {
+    const store = createPlayerStore();
+    const second: Track = {...track, path: '/b.m4a', title: 'B'};
+    store.set({
+      tracks: [track, second],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      queue: [track, second],
+    });
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.playTrackAt(1);
+
+    expect(store.getState().playingAlbumId).toBe('album-1');
+    expect(port.setQueue).toHaveBeenCalledWith([track, second]);
+    expect(port.restoreAt).toHaveBeenCalledWith(1, 0);
+    expect(port.play).toHaveBeenCalled();
   });
 
   it('restore загружает библиотеку и альбомы и открывает текущий альбом', async () => {
@@ -171,6 +244,7 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().albums).toEqual([album]);
     expect(store.getState().tracks).toEqual([track]);
     expect(store.getState().queue).toEqual([track]);
+    expect(store.getState().playingAlbumId).toBe('album-1');
     expect(port.setQueue).toHaveBeenCalledWith([track]);
   });
 
@@ -234,13 +308,14 @@ describe('createPlayerUseCases', () => {
     off();
   });
 
-  it('removeTrack убирает трек из альбома, не трогая библиотеку', async () => {
+  it('removeTrack убирает трек из альбома и синхронизирует нативную очередь', async () => {
     const store = createPlayerStore();
     const second: Track = {...track, path: '/b.m4a', title: 'B'};
     store.set({
       tracks: [track, second],
       albums: [album],
       currentAlbumId: 'album-1',
+      playingAlbumId: 'album-1',
       queue: [track, second],
       editIndex: 0,
     });
@@ -255,25 +330,69 @@ describe('createPlayerUseCases', () => {
     expect(port.removeTrack).toHaveBeenCalledWith(0);
   });
 
-  it('moveTrack переставляет очередь, сохраняет порядок и двигает нативную очередь', async () => {
+  it('removeTracks удаляет несколько треков, не трогая библиотеку', async () => {
+    const store = createPlayerStore();
+    const b: Track = {...track, path: '/b.m4a', title: 'B'};
+    const c: Track = {...track, path: '/c.m4a', title: 'C'};
+    store.set({
+      tracks: [track, b, c],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      playingAlbumId: 'album-1',
+      queue: [track, b, c],
+    });
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.removeTracks([0, 2]);
+
+    expect(store.getState().queue).toEqual([b]);
+    expect(store.getState().tracks).toEqual([track, b, c]);
+    expect(port.removeTrack).toHaveBeenCalledTimes(2);
+  });
+
+  it('moveTrack переставляет очередь и двигает нативную очередь, если альбом играет', async () => {
     const store = createPlayerStore();
     const a = track;
     const b: Track = {...track, path: '/b.m4a', title: 'B'};
     const c: Track = {...track, path: '/c.m4a', title: 'C'};
-    store.set({tracks: [a, b, c], albums: [album], currentAlbumId: 'album-1', queue: [a, b, c]});
+    store.set({
+      tracks: [a, b, c],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      playingAlbumId: 'album-1',
+      queue: [a, b, c],
+    });
     const port = fakePort();
     const saveAlbumTracks = jest.fn(async (_albumId: string, _paths: string[]) => {});
-    const useCases = createPlayerUseCases({
-      port,
-      store,
-      storage: fakeStorage({saveAlbumTracks}),
-    });
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage({saveAlbumTracks})});
 
     await useCases.moveTrack(0, 2);
 
     expect(store.getState().queue.map(item => item.path)).toEqual(['/b.m4a', '/c.m4a', '/a.m4a']);
     expect(saveAlbumTracks).toHaveBeenCalledWith('album-1', ['/b.m4a', '/c.m4a', '/a.m4a']);
     expect(port.move).toHaveBeenCalledWith(0, 2);
+  });
+
+  it('openTrackEditor читает EQ и трим из Track, не вызывая натив', () => {
+    const store = createPlayerStore();
+    store.set({
+      tracks: [track],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      playingAlbumId: 'album-1',
+      queue: [track],
+      player: playerState,
+    });
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    useCases.openTrackEditor(0);
+
+    expect(store.getState().eq?.preset).toBe('flat');
+    expect(store.getState().trim?.endMs).toBe(15000);
+    expect(port.getEq).not.toHaveBeenCalled();
+    expect(port.getTrim).not.toHaveBeenCalled();
   });
 
   it('applyEq обновляет трек и в очереди, и в библиотеке по path', async () => {
@@ -310,17 +429,6 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().trim).toMatchObject({startMs: 5000, endMs: 10000});
     expect(store.getState().queue[0]).toMatchObject({trimStartMs: 5000, trimEndMs: 10000});
     expect(store.getState().tracks[0]).toMatchObject({trimStartMs: 5000, trimEndMs: 10000});
-  });
-
-  it('playAlbum на пустом альбоме не вызывает порт', async () => {
-    const store = createPlayerStore();
-    const port = fakePort();
-    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
-
-    await useCases.playAlbum();
-
-    expect(port.play).not.toHaveBeenCalled();
-    expect(store.getState().status).toBe('Альбом пуст');
   });
 
   it('playTrack находит альбом, открывает его и играет с нужного индекса', async () => {
@@ -365,9 +473,9 @@ describe('createPlayerUseCases', () => {
     expect(port.previous).toHaveBeenCalled();
   });
 
-  it('attach подписывается на порт и сохраняет позицию по текущему альбому', () => {
+  it('attach подписывается на порт и сохраняет позицию по играющему альбому', () => {
     const store = createPlayerStore();
-    store.set({albums: [album], currentAlbumId: 'album-1'});
+    store.set({albums: [album], currentAlbumId: 'album-1', playingAlbumId: 'album-1'});
     let emit: (state: PlayerState) => void = () => {};
     const port = fakePort({
       subscribe: jest.fn((listener: (state: PlayerState) => void) => {
