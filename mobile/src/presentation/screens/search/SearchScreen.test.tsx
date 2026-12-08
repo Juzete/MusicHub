@@ -2,6 +2,7 @@ import React from 'react';
 import {fireEvent, screen, waitFor} from '@testing-library/react-native';
 import type {Album, Track} from '../../../domain/album/types';
 import type {PlayerStoreState} from '../../../application/player/player-store';
+import type {PlaybackUseCases} from '../../../application/player/use-cases';
 import {renderWithServices} from '../../test-utils/renderWithServices';
 import {createTestServices} from '../../test-utils/services';
 import {SearchScreen} from './SearchScreen';
@@ -21,16 +22,32 @@ const track: Track = {
 
 const album: Album = {id: 'album-1', title: 'Драйв'};
 
-async function renderScreen(state?: Partial<PlayerStoreState>) {
+const onPlayTrack = jest.fn();
+
+async function renderScreen(
+  state?: Partial<PlayerStoreState>,
+  playbackOverrides: Partial<PlaybackUseCases> = {},
+) {
   const {store, services} = createTestServices();
   if (state) {
     store.set(state);
   }
+  services.playback = {...services.playback, ...playbackOverrides};
   await renderWithServices(
-    <SearchScreen onBack={() => {}} onOpenAlbum={() => {}} onPlayTrack={() => {}} />,
+    <SearchScreen
+      onBack={() => {}}
+      onOpenAlbum={() => {}}
+      onPlayTrack={onPlayTrack}
+      onOpenPlayer={() => {}}
+    />,
     services,
   );
+  return {store, services};
 }
+
+beforeEach(() => {
+  onPlayTrack.mockReset();
+});
 
 describe('SearchScreen', () => {
   it('пустой запрос показывает недавно добавленные', async () => {
@@ -55,5 +72,41 @@ describe('SearchScreen', () => {
     fireEvent.changeText(screen.getByPlaceholderText(/Поиск/), 'zzz');
 
     await waitFor(() => expect(screen.getByText(/Ничего не нашлось/)).toBeTruthy());
+  });
+
+  it('тап по треку играет его, а не добавляет в альбом', async () => {
+    await renderScreen({tracks: [track]});
+
+    fireEvent.press(screen.getByText('Title'));
+
+    expect(onPlayTrack).toHaveBeenCalledWith('/a.m4a');
+  });
+
+  it('long-press выделяет трек и «В альбом» открывает пикер', async () => {
+    const add = jest.fn(async () => {});
+    await renderScreen(
+      {tracks: [track], albums: [album], albumCounts: {'album-1': 1}},
+      {addTracksToAlbum: add},
+    );
+
+    fireEvent(screen.getByRole('button', {name: 'Title'}), 'longPress');
+    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+
+    fireEvent.press(screen.getByRole('button', {name: 'В альбом'}));
+    await waitFor(() => expect(screen.getByText(/Выберите альбом/)).toBeTruthy());
+    fireEvent.press(screen.getByText('Драйв'));
+
+    await waitFor(() => expect(add).toHaveBeenCalledWith(['/a.m4a'], 'album-1'));
+  });
+
+  it('long-press и «Удалить» удаляют выбранные треки', async () => {
+    const remove = jest.fn(async () => {});
+    await renderScreen({tracks: [track]}, {deleteLibraryTracks: remove});
+
+    fireEvent(screen.getByRole('button', {name: 'Title'}), 'longPress');
+    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', {name: 'Удалить'}));
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(['/a.m4a']));
   });
 });

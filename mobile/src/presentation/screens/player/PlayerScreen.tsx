@@ -8,12 +8,13 @@ import {CoverArt} from '../../components/CoverArt';
 
 /** Полноэкранный плеер (S3/S6): обложка и цвет трека, прогресс с перемоткой, prev/play/next. */
 export function PlayerScreen({onClose}: {onClose: () => void}) {
-  const {player, queue, albums, currentAlbumId} = useAppState();
+  const {player, queue, playingTracks, albums, playingAlbumId} = useAppState();
   const {playback} = useAppServices();
   const {width} = useWindowDimensions();
 
-  const track = player ? queue[player.index] : queue[0];
-  const album = albums.find(item => item.id === currentAlbumId);
+  const tracks = playingTracks.length > 0 ? playingTracks : queue;
+  const track = player ? tracks[player.index] : tracks[0];
+  const album = albums.find(item => item.id === playingAlbumId);
   const tint = track?.coverColor ?? album?.coverColor ?? colors.surfaceRaised;
   const durationMs = player?.effectiveDurationMs ?? track?.durationMs ?? 0;
   const positionMs = player?.positionMs ?? 0;

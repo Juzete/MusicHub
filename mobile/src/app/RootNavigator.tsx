@@ -87,10 +87,8 @@ export function RootNavigator() {
   };
 
   const playTrackFromSearch = async (path: string) => {
-    const albumId = await playback.playTrack(path);
-    if (albumId) {
-      navigate({name: 'album', albumId});
-    }
+    // Playing from the library never changes what the user is browsing: no navigation here.
+    await playback.playTrack(path);
   };
 
   const createAlbum = async (title: string, moodTag?: string) => {
@@ -121,7 +119,12 @@ export function RootNavigator() {
         />
       )}
       {base.name === 'search' && (
-        <SearchScreen onBack={goBack} onOpenAlbum={openAlbum} onPlayTrack={playTrackFromSearch} />
+        <SearchScreen
+          onBack={goBack}
+          onOpenAlbum={openAlbum}
+          onPlayTrack={playTrackFromSearch}
+          onOpenPlayer={() => navigate({name: 'player'})}
+        />
       )}
       {base.name === 'player' && <PlayerScreen onClose={goBack} />}
       {base.name === 'album' && (

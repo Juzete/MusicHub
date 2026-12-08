@@ -89,6 +89,14 @@ export function createPlayerUseCases({
     set({currentAlbumId: albumId, queue, editIndex: null, eq: null, trim: null});
   };
 
+  const loadAlbumPaths = async (albumId: string): Promise<string[]> => {
+    try {
+      return await storage.loadAlbumTracks(albumId);
+    } catch {
+      return [];
+    }
+  };
+
   /** Загружает просматриваемый альбом в нативный плеер (пауза на сохранённой позиции). */
   const loadViewedAlbumIntoPlayer = async () => {
     const {currentAlbumId, queue} = getState();
@@ -100,7 +108,7 @@ export function createPlayerUseCases({
     const index = storage.loadIndex(currentAlbumId);
     const position = storage.loadPosition(currentAlbumId);
     set({player: await port.setQueue(queue)});
-    set({playingAlbumId: currentAlbumId});
+    set({playingTracks: queue, playingAlbumId: currentAlbumId});
     if (index > 0 || position > 0) {
       set({player: await port.restoreAt(index, position)});
     }
@@ -172,6 +180,7 @@ export function createPlayerUseCases({
     const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
     set({queue});
     if (port.available && isPlayingViewedAlbum()) {
+      set({playingTracks: queue});
       try {
         set({player: await port.syncQueue(queue)});
       } catch (error) {
@@ -205,6 +214,7 @@ export function createPlayerUseCases({
       const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
       set({queue});
       if (port.available && isPlayingViewedAlbum()) {
+        set({playingTracks: queue});
         try {
           set({player: await port.syncQueue(queue)});
         } catch {
@@ -217,29 +227,117 @@ export function createPlayerUseCases({
     return albumId;
   };
 
+  /** Добавляет набор треков библиотеки в конкретный альбом (выбор из пикера). */
+  const addTracksToAlbum = async (paths: string[], albumId: string): Promise<void> => {
+    const tracks = getState().tracks;
+    let orderedPaths = await loadAlbumPaths(albumId);
+    const existing = new Set(orderedPaths);
+    const added = paths.filter(
+      path => tracks.some(track => track.path === path) && !existing.has(path),
+    );
+    if (added.length === 0) {
+      set({status: 'Треки уже в этом альбоме'});
+      return;
+    }
+    orderedPaths = [...orderedPaths, ...added];
+    await storage.saveAlbumTracks(albumId, orderedPaths);
+    set({albumCounts: {...getState().albumCounts, [albumId]: orderedPaths.length}});
+    const albumTracks = resolveAlbumTracks(tracks, orderedPaths);
+    if (albumId === getState().currentAlbumId) {
+      set({queue: albumTracks});
+    }
+    if (getState().playingAlbumId === albumId && port.available) {
+      set({playingTracks: albumTracks});
+      try {
+        set({player: await port.syncQueue(albumTracks)});
+      } catch {
+        // Persisted in SQLite; native sync is best-effort.
+      }
+    }
+    const album = getState().albums.find(item => item.id === albumId);
+    set({status: `Добавлено в «${album?.title ?? 'альбом'}»: ${added.length}`});
+  };
+
+  /** Удаляет треки из библиотеки и из всех альбомов (файлы на диске не трогаем). */
+  const deleteLibraryTracks = async (paths: string[]): Promise<void> => {
+    const remove = new Set(paths);
+    if (remove.size === 0) {
+      return;
+    }
+    const tracks = getState().tracks.filter(track => !remove.has(track.path));
+    set({tracks});
+    await persistTracks(tracks);
+    for (const album of getState().albums) {
+      const orderedPaths = await loadAlbumPaths(album.id);
+      const next = orderedPaths.filter(path => !remove.has(path));
+      if (next.length === orderedPaths.length) {
+        continue;
+      }
+      await storage.saveAlbumTracks(album.id, next);
+      set({albumCounts: {...getState().albumCounts, [album.id]: next.length}});
+      const albumTracks = resolveAlbumTracks(tracks, next);
+      if (album.id === getState().currentAlbumId) {
+        set({queue: albumTracks});
+      }
+      if (album.id === getState().playingAlbumId) {
+        set({playingTracks: albumTracks});
+        if (port.available) {
+          try {
+            set({player: await port.syncQueue(albumTracks)});
+          } catch {
+            // Persisted in SQLite; native sync is best-effort.
+          }
+        }
+      }
+    }
+    set({status: remove.size > 1 ? 'Файлы удалены' : 'Файл удалён'});
+  };
+
   /**
-   * Играет трек из поиска. Если трек в библиотеке, но ни в одном альбоме, сначала кладёт его в
-   * просматриваемый альбом — иначе его нечем проигрывать (очередь всегда принадлежит альбому).
+   * Играет трек из библиотеки (поиск). Альбомный трек звучит из своего альбома; трек, не входящий ни
+   * в один альбом, играет как одиночная очередь — никакого неявного добавления в альбом.
    */
   const playTrack = async (path: string): Promise<string | null> => {
+    const track = getState().tracks.find(item => item.path === path);
+    if (!track) {
+      set({status: 'Файл не найден в библиотеке'});
+      return null;
+    }
+    if (!port.available) {
+      return null;
+    }
     let albumId: string | null = null;
     try {
       albumId = await storage.findTrackAlbum(path);
     } catch {
       albumId = null;
     }
-    if (!albumId) {
-      albumId = await addLibraryTrackToAlbum(path);
-      if (!albumId) {
-        return null;
+    try {
+      if (albumId) {
+        let orderedPaths: string[] = [];
+        try {
+          orderedPaths = await storage.loadAlbumTracks(albumId);
+        } catch {
+          orderedPaths = [];
+        }
+        const albumTracks = resolveAlbumTracks(getState().tracks, orderedPaths);
+        const index = albumTracks.findIndex(item => item.path === path);
+        if (index < 0) {
+          return null;
+        }
+        set({player: await port.setQueue(albumTracks)});
+        set({playingAlbumId: albumId, playingTracks: albumTracks});
+        set({player: await port.playAt(index, 0)});
+        return albumId;
       }
+      set({player: await port.setQueue([track])});
+      set({playingAlbumId: null, playingTracks: [track]});
+      set({player: await port.playAt(0, 0)});
+      return null;
+    } catch (error) {
+      set({status: `Не играет: ${toAppError(error).message}`});
+      return null;
     }
-    await openAlbum(albumId);
-    const index = getState().queue.findIndex(track => track.path === path);
-    if (index >= 0) {
-      await playTrackAt(index);
-    }
-    return albumId;
   };
 
   /** Явный запуск просматриваемого альбома с сохранённой позиции. */
@@ -259,7 +357,7 @@ export function createPlayerUseCases({
     try {
       if (playingAlbumId !== currentAlbumId) {
         set({player: await port.setQueue(queue)});
-        set({playingAlbumId: currentAlbumId});
+        set({playingTracks: queue, playingAlbumId: currentAlbumId});
       }
       set({player: await port.playAt(index, position)});
     } catch (error) {
@@ -277,7 +375,7 @@ export function createPlayerUseCases({
     try {
       if (playingAlbumId !== currentAlbumId) {
         set({player: await port.setQueue(queue)});
-        set({playingAlbumId: currentAlbumId});
+        set({playingTracks: queue, playingAlbumId: currentAlbumId});
       }
       set({player: await port.playAt(target, 0)});
     } catch (error) {
@@ -337,6 +435,7 @@ export function createPlayerUseCases({
       return;
     }
     const remove = new Set(indices);
+    const nextQueue = queue.filter((_, index) => !remove.has(index));
     if (port.available && playingAlbumId === currentAlbumId) {
       // Descending order keeps the remaining native indices valid.
       for (const index of [...indices].sort((a, b) => b - a)) {
@@ -346,8 +445,8 @@ export function createPlayerUseCases({
           // The native queue may already be empty; the JS projection below stays authoritative.
         }
       }
+      set({playingTracks: nextQueue});
     }
-    const nextQueue = queue.filter((_, index) => !remove.has(index));
     set({
       queue: nextQueue,
       albumCounts: {...getState().albumCounts, [currentAlbumId]: nextQueue.length},
@@ -382,6 +481,7 @@ export function createPlayerUseCases({
     }
     try {
       set({player: await port.move(from, to)});
+      set({playingTracks: nextQueue});
     } catch (error) {
       set({status: `Не переставилось: ${toAppError(error).message}`});
     }
@@ -545,6 +645,8 @@ export function createPlayerUseCases({
   return {
     addTrack,
     addLibraryTrackToAlbum,
+    addTracksToAlbum,
+    deleteLibraryTracks,
     restore,
     createAlbum,
     openAlbum,

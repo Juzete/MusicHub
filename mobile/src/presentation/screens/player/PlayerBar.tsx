@@ -5,7 +5,7 @@ import {colors, typography} from '../../../app/theme/tokens';
 import {useAppServices, useAppState} from '../../../app/providers';
 import {RoundButton} from '../../components/RoundButton';
 
-export function PlayerBar({onAdd, onOpen}: {onAdd: () => void; onOpen: () => void}) {
+export function PlayerBar({onAdd, onOpen}: {onAdd?: () => void; onOpen: () => void}) {
   const {player} = useAppState();
   const {playback} = useAppServices();
 
@@ -21,7 +21,7 @@ export function PlayerBar({onAdd, onOpen}: {onAdd: () => void; onOpen: () => voi
       </Pressable>
       <RoundButton label={player?.isPlaying ? '❚❚' : '▶'} onPress={() => playback.toggle()} />
       <RoundButton label="▶|" onPress={() => playback.next()} />
-      <RoundButton label="+" variant="add" onPress={onAdd} />
+      {onAdd ? <RoundButton label="+" variant="add" onPress={onAdd} /> : null}
     </View>
   );
 }

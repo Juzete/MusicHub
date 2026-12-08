@@ -3,10 +3,13 @@ import {Pressable, SectionList, StyleSheet, Text, TextInput, View} from 'react-n
 import {rankSearch, recentTracks, type SearchFilter} from '../../../domain/album/search';
 import type {Album, Track} from '../../../domain/album/types';
 import {colors, typography} from '../../../app/theme/tokens';
-import {useAppState} from '../../../app/providers';
+import {useAppServices, useAppState} from '../../../app/providers';
 import {Screen} from '../../components/Screen';
 import {Chip} from '../../components/Chip';
 import {CoverArt} from '../../components/CoverArt';
+import {StatusText} from '../../components/StatusText';
+import {PlayerBar} from '../player/PlayerBar';
+import {AlbumPickerSheet} from './AlbumPickerSheet';
 
 type ResultItem = {type: 'album'; album: Album} | {type: 'track'; track: Track};
 type ResultSection = {title: string; data: ResultItem[]};
@@ -17,19 +20,30 @@ const FILTERS: {key: SearchFilter; label: string}[] = [
   {key: 'video', label: 'Из видео'},
 ];
 
-/** Поиск по библиотеке и альбомам (SCOPE S5): запрос, фильтр источника, недавно добавленные. */
+/**
+ * Поиск по библиотеке и альбомам (SCOPE S5). Тап по треку играет его, long-press — выбор одного
+ * или нескольких треков; выбранные можно удалить или добавить в альбом через пикер.
+ */
 export function SearchScreen({
   onBack,
   onOpenAlbum,
   onPlayTrack,
+  onOpenPlayer,
 }: {
   onBack: () => void;
   onOpenAlbum: (albumId: string) => void;
   onPlayTrack: (path: string) => void;
+  onOpenPlayer: () => void;
 }) {
-  const {tracks, albums, albumCounts} = useAppState();
+  const {tracks, albums, albumCounts, player, playingTracks, status} = useAppState();
+  const {playback} = useAppServices();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SearchFilter>('all');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const selectionMode = selected.length > 0;
+  const currentPath = player ? playingTracks[player.index]?.path : undefined;
 
   const sections = useMemo<ResultSection[]>(() => {
     const normalized = query.trim();
@@ -49,6 +63,33 @@ export function SearchScreen({
     }
     return next;
   }, [albums, filter, query, tracks]);
+
+  const toggle = (path: string) => {
+    setSelected(previous =>
+      previous.includes(path) ? previous.filter(item => item !== path) : [...previous, path],
+    );
+  };
+
+  const handlePress = (path: string) => {
+    if (selectionMode) {
+      toggle(path);
+    } else {
+      onPlayTrack(path);
+    }
+  };
+
+  const addToAlbum = async (albumId: string) => {
+    const paths = selected;
+    setPickerOpen(false);
+    setSelected([]);
+    await playback.addTracksToAlbum(paths, albumId);
+  };
+
+  const deleteSelected = async () => {
+    const paths = selected;
+    setSelected([]);
+    await playback.deleteLibraryTracks(paths);
+  };
 
   return (
     <Screen>
@@ -83,8 +124,45 @@ export function SearchScreen({
         ))}
       </View>
 
+      <View style={styles.statusWrap}>
+        <StatusText status={status} />
+      </View>
+
+      {selectionMode ? (
+        <View style={styles.selectionBar}>
+          <Text style={styles.selectionTitle}>Выбрано: {selected.length}</Text>
+          <View style={styles.selectionActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="В альбом"
+              onPress={() => setPickerOpen(true)}
+              style={styles.selectionButton}
+            >
+              <Text style={styles.selectionLabel}>В альбом</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Удалить"
+              onPress={deleteSelected}
+              style={[styles.selectionButton, styles.dangerButton]}
+            >
+              <Text style={styles.selectionLabel}>Удалить</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Отмена"
+              onPress={() => setSelected([])}
+              style={styles.selectionButton}
+            >
+              <Text style={styles.selectionLabel}>Отмена</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       <SectionList<ResultItem, ResultSection>
         sections={sections}
+        extraData={selected}
         keyExtractor={(item, index) =>
           item.type === 'album'
             ? `album-${item.album.id}-${index}`
@@ -127,11 +205,24 @@ export function SearchScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={item.track.title}
-              onPress={() => onPlayTrack(item.track.path)}
-              style={styles.row}
+              onPress={() => handlePress(item.track.path)}
+              onLongPress={() => toggle(item.track.path)}
+              delayLongPress={400}
+              style={[styles.row, selected.includes(item.track.path) && styles.rowSelected]}
             >
-              <View style={styles.trackIcon}>
-                <Text style={styles.trackIconText}>♪</Text>
+              <View
+                style={[
+                  styles.trackIcon,
+                  selected.includes(item.track.path) && styles.trackIconSelected,
+                ]}
+              >
+                <Text style={styles.trackIconText}>
+                  {selected.includes(item.track.path)
+                    ? '✓'
+                    : currentPath === item.track.path
+                    ? '▶'
+                    : '♪'}
+                </Text>
               </View>
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
@@ -145,6 +236,12 @@ export function SearchScreen({
           )
         }
       />
+
+      <PlayerBar onOpen={onOpenPlayer} />
+
+      {pickerOpen ? (
+        <AlbumPickerSheet onClose={() => setPickerOpen(false)} onPick={addToAlbum} />
+      ) : null}
     </Screen>
   );
 }
@@ -169,6 +266,25 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   filters: {flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12},
+  statusWrap: {paddingHorizontal: 16},
+  selectionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  selectionTitle: {color: colors.textPrimary, fontSize: typography.label, fontWeight: '600'},
+  selectionActions: {flexDirection: 'row', gap: 8},
+  selectionButton: {
+    backgroundColor: colors.control,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  dangerButton: {backgroundColor: colors.danger},
+  selectionLabel: {color: colors.textPrimary, fontSize: typography.caption},
   list: {paddingHorizontal: 12, paddingBottom: 12},
   emptyList: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32},
   sectionTitle: {
@@ -187,6 +303,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 12,
   },
+  rowSelected: {backgroundColor: colors.surfaceRaised},
   rowBody: {flex: 1},
   rowTitle: {color: colors.textPrimary, fontSize: typography.body},
   rowMeta: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
@@ -198,6 +315,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  trackIconSelected: {backgroundColor: colors.primary},
   trackIconText: {color: colors.accent, fontSize: 20},
   muted: {color: colors.textSecondary, fontSize: typography.label, textAlign: 'center'},
 });

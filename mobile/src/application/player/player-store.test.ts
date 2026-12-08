@@ -431,7 +431,7 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().tracks[0]).toMatchObject({trimStartMs: 5000, trimEndMs: 10000});
   });
 
-  it('playTrack находит альбом, открывает его и играет с нужного индекса', async () => {
+  it('playTrack находит альбом и играет трек из его очереди', async () => {
     const store = createPlayerStore();
     const port = fakePort();
     const second: Track = {...track, path: '/b.m4a', title: 'B'};
@@ -445,24 +445,31 @@ describe('createPlayerUseCases', () => {
     const albumId = await useCases.playTrack('/b.m4a');
 
     expect(albumId).toBe('album-1');
+    expect(port.setQueue).toHaveBeenCalledWith([track, second]);
     expect(port.playAt).toHaveBeenCalledWith(1, 0);
+    expect(store.getState().playingAlbumId).toBe('album-1');
+    expect(store.getState().playingTracks).toEqual([track, second]);
   });
 
-  it('playTrack для трека без альбома кладёт его в просматриваемый альбом и играет', async () => {
+  it('playTrack для трека без альбома играет его одиночной очередью', async () => {
     const store = createPlayerStore();
     const port = fakePort();
-    store.set({tracks: [track], albums: [album], currentAlbumId: 'album-1'});
     const storage = fakeStorage({
       findTrackAlbum: async () => null,
       loadAlbumTracks: async () => [],
     });
+    store.set({tracks: [track], albums: [album], currentAlbumId: 'album-1'});
     const useCases = createPlayerUseCases({port, store, storage});
 
     const albumId = await useCases.playTrack('/a.m4a');
 
-    expect(albumId).toBe('album-1');
-    expect(store.getState().queue).toEqual([track]);
+    expect(albumId).toBeNull();
+    expect(port.setQueue).toHaveBeenCalledWith([track]);
     expect(port.playAt).toHaveBeenCalledWith(0, 0);
+    expect(store.getState().playingAlbumId).toBeNull();
+    expect(store.getState().playingTracks).toEqual([track]);
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().currentAlbumId).toBe('album-1');
   });
 
   it('addLibraryTrackToAlbum добавляет существующий трек в просматриваемый альбом', async () => {
@@ -481,6 +488,54 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().queue).toEqual([track]);
     expect(store.getState().albumCounts['album-1']).toBe(1);
     expect(store.getState().status).toBe('Добавлено в «Мой альбом»');
+  });
+
+  it('addTracksToAlbum добавляет выбранные треки в выбранный альбом', async () => {
+    const store = createPlayerStore();
+    const second: Track = {...track, path: '/b.m4a', title: 'B'};
+    const other: Album = {id: 'album-2', title: 'Второй'};
+    store.set({tracks: [track, second], albums: [album, other], currentAlbumId: 'album-1'});
+    const save = jest.fn(async () => {});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({loadAlbumTracks: async () => [], saveAlbumTracks: save}),
+    });
+
+    await useCases.addTracksToAlbum(['/a.m4a', '/b.m4a'], 'album-2');
+
+    expect(save).toHaveBeenCalledWith('album-2', ['/a.m4a', '/b.m4a']);
+    expect(store.getState().albumCounts['album-2']).toBe(2);
+  });
+
+  it('deleteLibraryTracks убирает треки из библиотеки и всех альбомов', async () => {
+    const store = createPlayerStore();
+    const second: Track = {...track, path: '/b.m4a', title: 'B'};
+    store.set({
+      tracks: [track, second],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      queue: [track, second],
+    });
+    const saveTracks = jest.fn(async () => {});
+    const saveAlbumTracks = jest.fn(async () => {});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({
+        loadAlbumTracks: async () => ['/a.m4a', '/b.m4a'],
+        saveAlbumTracks,
+        saveTracks,
+      }),
+    });
+
+    await useCases.deleteLibraryTracks(['/a.m4a']);
+
+    expect(store.getState().tracks).toEqual([second]);
+    expect(store.getState().queue).toEqual([second]);
+    expect(store.getState().albumCounts['album-1']).toBe(1);
+    expect(saveTracks).toHaveBeenCalledWith([second]);
+    expect(saveAlbumTracks).toHaveBeenCalledWith('album-1', ['/b.m4a']);
   });
 
   it('playTrack без альбома отдаёт null и статус', async () => {
