@@ -12,6 +12,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.juzetemusichub.AppConstants
 import java.io.File
 import java.io.FileOutputStream
@@ -155,8 +156,53 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  /** Grabs a frame near 1 s (or the first frame) and writes it as a JPEG cover. */
-  private fun extractCover(input: File, name: String): Pair<String, String>? {
+  /**
+   * Deletes the given track files (audio, cover) and the external source copy the share/download
+   * flow may have left. Only paths inside the app's own directories are touched: anything else is
+   * ignored, so a malformed JS call cannot delete arbitrary files.
+   */
+  @ReactMethod
+  fun deleteFiles(paths: ReadableArray, promise: Promise) {
+    val roots = listOfNotNull(
+      reactApplicationContext.filesDir,
+      reactApplicationContext.cacheDir,
+      reactApplicationContext.getExternalFilesDir(null),
+    ).map { it.canonicalFile }
+    val external = reactApplicationContext.getExternalFilesDir(null)?.canonicalFile
+    val deleted = Arguments.createArray()
+    try {
+      for (index in 0 until paths.size()) {
+        val raw = paths.getString(index) ?: continue
+        val file = File(raw).canonicalFile
+        val insideApp = roots.any { root ->
+          file.path == root.path || file.path.startsWith(root.path + File.separator)
+        }
+        if (insideApp && file.isFile && file.delete()) {
+          deleted.pushString(file.absolutePath)
+        }
+        // The share/download flow also leaves a copy in the external files dir: remove it when the
+        // track's basename maps back to it (`.m4a` audio next to its `.mp4` source).
+        if (external != null) {
+          val name = file.name
+          val candidates = listOf(
+            File(external, name),
+            File(external, name.removeSuffix(".m4a") + ".mp4"),
+          )
+          for (candidate in candidates) {
+            val source = candidate.canonicalFile
+            if (source.parentFile == external && source.isFile && source.delete()) {
+              deleted.pushString(source.absolutePath)
+            }
+          }
+        }
+      }
+      promise.resolve(deleted)
+    } catch (error: Throwable) {
+      promise.reject("DELETE_FAILED", error.message ?: error.javaClass.simpleName, error)
+    }
+  }
+
+  /** Grabs a frame near 1 s (or the first frame) and writes it as a JPEG cover. */  private fun extractCover(input: File, name: String): Pair<String, String>? {
     val retriever = MediaMetadataRetriever()
     return try {
       retriever.setDataSource(input.absolutePath)

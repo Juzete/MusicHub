@@ -20,7 +20,10 @@ const link: ResolvedLink = {
 
 function fakeNative(): ImportNative {
   return {
-    AudioImport: {extractAudio: jest.fn().mockResolvedValue(extract)},
+    AudioImport: {
+      extractAudio: jest.fn().mockResolvedValue(extract),
+      deleteFiles: jest.fn().mockResolvedValue([]),
+    },
     LinkImport: {
       resolve: jest.fn().mockResolvedValue(link),
       setCookies: jest.fn().mockResolvedValue(cookies),

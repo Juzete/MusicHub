@@ -8,6 +8,7 @@ import {Screen} from '../../components/Screen';
 import {Chip} from '../../components/Chip';
 import {CoverArt} from '../../components/CoverArt';
 import {StatusText} from '../../components/StatusText';
+import {ConfirmDeleteSheet} from '../../components/ConfirmDeleteSheet';
 import {PlayerBar} from '../player/PlayerBar';
 import {AlbumPickerSheet} from './AlbumPickerSheet';
 
@@ -41,6 +42,7 @@ export function SearchScreen({
   const [filter, setFilter] = useState<SearchFilter>('all');
   const [selected, setSelected] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const selectionMode = selected.length > 0;
   const currentPath = player ? playingTracks[player.index]?.path : undefined;
@@ -85,9 +87,10 @@ export function SearchScreen({
     await playback.addTracksToAlbum(paths, albumId);
   };
 
-  const deleteSelected = async () => {
+  const deleteFromDevice = async () => {
     const paths = selected;
     setSelected([]);
+    setConfirmOpen(false);
     await playback.deleteLibraryTracks(paths);
   };
 
@@ -143,7 +146,7 @@ export function SearchScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Удалить"
-              onPress={deleteSelected}
+              onPress={() => setConfirmOpen(true)}
               style={[styles.selectionButton, styles.dangerButton]}
             >
               <Text style={styles.selectionLabel}>Удалить</Text>
@@ -241,6 +244,15 @@ export function SearchScreen({
 
       {pickerOpen ? (
         <AlbumPickerSheet onClose={() => setPickerOpen(false)} onPick={addToAlbum} />
+      ) : null}
+
+      {confirmOpen ? (
+        <ConfirmDeleteSheet
+          title="Удалить файлы?"
+          hint="Выбранные треки будут удалены из библиотеки и полностью с устройства. Это действие нельзя отменить."
+          onDelete={deleteFromDevice}
+          onClose={() => setConfirmOpen(false)}
+        />
       ) : null}
     </Screen>
   );

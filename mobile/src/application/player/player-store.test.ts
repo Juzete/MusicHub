@@ -519,6 +519,7 @@ describe('createPlayerUseCases', () => {
     });
     const saveTracks = jest.fn(async () => {});
     const saveAlbumTracks = jest.fn(async () => {});
+    const files = {delete: jest.fn(async () => {})};
     const useCases = createPlayerUseCases({
       port: fakePort(),
       store,
@@ -527,6 +528,7 @@ describe('createPlayerUseCases', () => {
         saveAlbumTracks,
         saveTracks,
       }),
+      files,
     });
 
     await useCases.deleteLibraryTracks(['/a.m4a']);
@@ -536,6 +538,7 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().albumCounts['album-1']).toBe(1);
     expect(saveTracks).toHaveBeenCalledWith([second]);
     expect(saveAlbumTracks).toHaveBeenCalledWith('album-1', ['/b.m4a']);
+    expect(files.delete).toHaveBeenCalledWith(['/a.m4a']);
   });
 
   it('playTrack без альбома отдаёт null и статус', async () => {

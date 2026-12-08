@@ -4,6 +4,7 @@ import {newAlbum, type Album, type Track} from '../../domain/album/types';
 import {EQ_PRESETS, clampEq, type EqPreset} from '../../domain/eq/presets';
 import {MIN_TRIM_LENGTH_MS} from '../../domain/trim/rules';
 import {toAppError} from '../../ports/errors';
+import type {FilesPort} from '../../ports/files-port';
 import type {EqPatch, EqState, PlayerPort, TrimPatch, TrimState} from '../../ports/player-port';
 import type {StoragePort} from '../../ports/storage-port';
 import type {PlayerStore} from './player-store';
@@ -23,10 +24,12 @@ export function createPlayerUseCases({
   port,
   store,
   storage,
+  files,
 }: {
   port: PlayerPort;
   store: PlayerStore;
   storage: StoragePort;
+  files?: FilesPort;
 }) {
   const {getState, set} = store;
 
@@ -258,15 +261,24 @@ export function createPlayerUseCases({
     set({status: `Добавлено в «${album?.title ?? 'альбом'}»: ${added.length}`});
   };
 
-  /** Удаляет треки из библиотеки и из всех альбомов (файлы на диске не трогаем). */
+  /** Удаляет треки из библиотеки, из всех альбомов и с устройства. */
   const deleteLibraryTracks = async (paths: string[]): Promise<void> => {
     const remove = new Set(paths);
     if (remove.size === 0) {
       return;
     }
+    const removed = getState().tracks.filter(track => remove.has(track.path));
     const tracks = getState().tracks.filter(track => !remove.has(track.path));
     set({tracks});
     await persistTracks(tracks);
+    const filePaths = removed.flatMap(track =>
+      track.coverPath ? [track.path, track.coverPath] : [track.path],
+    );
+    try {
+      await files?.delete(filePaths);
+    } catch {
+      // A missing or partially deleted file must not keep the track in the library.
+    }
     for (const album of getState().albums) {
       const orderedPaths = await loadAlbumPaths(album.id);
       const next = orderedPaths.filter(path => !remove.has(path));
@@ -290,7 +302,22 @@ export function createPlayerUseCases({
         }
       }
     }
-    set({status: remove.size > 1 ? 'Файлы удалены' : 'Файл удалён'});
+    // A loose track has no album entry to sync: clear it from the player explicitly.
+    if (getState().playingAlbumId === null) {
+      const playingTracks = getState().playingTracks;
+      if (playingTracks.some(track => remove.has(track.path))) {
+        const next = playingTracks.filter(track => !remove.has(track.path));
+        set({playingTracks: next});
+        if (port.available) {
+          try {
+            set({player: await port.syncQueue(next)});
+          } catch {
+            // Same rule: the library change is already persisted.
+          }
+        }
+      }
+    }
+    set({status: remove.size > 1 ? 'Файлы удалены с устройства' : 'Файл удалён с устройства'});
   };
 
   /**

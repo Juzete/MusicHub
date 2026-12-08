@@ -3,7 +3,13 @@ import {createMMKV} from 'react-native-mmkv';
 import {createImportUseCases} from '../../application/import/import-use-cases';
 import {createPlayerStore} from '../../application/player/player-store';
 import {createPlayerUseCases} from '../../application/player/use-cases';
-import {cookiePort, importPort, playerPort, sharePort} from '../../infrastructure/native';
+import {
+  cookiePort,
+  filesPort,
+  importPort,
+  playerPort,
+  sharePort,
+} from '../../infrastructure/native';
 import {createAlbumRepository} from '../../infrastructure/storage/album-repository';
 import type {AppServices} from '../providers';
 
@@ -26,6 +32,7 @@ export const playback = createPlayerUseCases({
   port: playerPort,
   store: playerStore,
   storage,
+  files: filesPort,
 });
 
 export const importer = createImportUseCases({

@@ -3,6 +3,7 @@ import {nativeCall, toAppError} from '../errors';
 
 export type AudioImportNative = {
   extractAudio: (fileName: string) => Promise<ExtractResult>;
+  deleteFiles: (paths: string[]) => Promise<string[]>;
 };
 
 export type LinkImportNative = {

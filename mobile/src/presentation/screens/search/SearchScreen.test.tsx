@@ -99,13 +99,16 @@ describe('SearchScreen', () => {
     await waitFor(() => expect(add).toHaveBeenCalledWith(['/a.m4a'], 'album-1'));
   });
 
-  it('long-press и «Удалить» удаляют выбранные треки', async () => {
+  it('long-press и «Удалить» подтверждают удаление с устройства', async () => {
     const remove = jest.fn(async () => {});
     await renderScreen({tracks: [track]}, {deleteLibraryTracks: remove});
 
     fireEvent(screen.getByRole('button', {name: 'Title'}), 'longPress');
     await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
     fireEvent.press(screen.getByRole('button', {name: 'Удалить'}));
+
+    await waitFor(() => expect(screen.getByText(/полностью с устройства/)).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', {name: 'Удалить с устройства'}));
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith(['/a.m4a']));
   });

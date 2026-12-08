@@ -7,6 +7,7 @@ import {useAppServices, useAppState} from '../../../app/providers';
 import {Screen} from '../../components/Screen';
 import {StatusText} from '../../components/StatusText';
 import {CoverArt} from '../../components/CoverArt';
+import {ConfirmDeleteSheet} from '../../components/ConfirmDeleteSheet';
 import {PlayerBar} from '../player/PlayerBar';
 
 const ROW_HEIGHT = 64;
@@ -40,6 +41,7 @@ export function AlbumScreen({
   const isPlayingThisAlbum = playingAlbumId === albumId;
 
   const [selected, setSelected] = useState<number[]>([]);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const selectionMode = selected.length > 0;
 
   const toggleSelection = (index: number) => {
@@ -60,10 +62,20 @@ export function AlbumScreen({
     toggleSelection(index);
   };
 
-  const deleteSelected = async () => {
+  const removeFromAlbum = async () => {
     const indices = [...selected].sort((a, b) => a - b);
     setSelected([]);
+    setConfirmOpen(false);
     await playback.removeTracks(indices);
+  };
+
+  const deleteFromDevice = async () => {
+    const paths = selected
+      .map(index => queue[index]?.path)
+      .filter((path): path is string => typeof path === 'string');
+    setSelected([]);
+    setConfirmOpen(false);
+    await playback.deleteLibraryTracks(paths);
   };
 
   const editSelected = () => {
@@ -124,7 +136,7 @@ export function AlbumScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Удалить"
-              onPress={deleteSelected}
+              onPress={() => setConfirmOpen(true)}
               style={[styles.selectionButton, styles.dangerButton]}
             >
               <Text style={styles.selectionLabel}>Удалить</Text>
@@ -178,6 +190,17 @@ export function AlbumScreen({
       />
 
       <PlayerBar onAdd={onAdd} onOpen={onOpenPlayer} />
+
+      {confirmOpen ? (
+        <ConfirmDeleteSheet
+          title="Удалить треки?"
+          hint="«Удалить из альбома» уберёт треки только из этого альбома — они останутся в библиотеке. «Удалить с устройства» удалит их из всех альбомов и с устройства."
+          secondaryLabel="Удалить из альбома"
+          onSecondary={removeFromAlbum}
+          onDelete={deleteFromDevice}
+          onClose={() => setConfirmOpen(false)}
+        />
+      ) : null}
     </Screen>
   );
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import {fireEvent, screen, waitFor} from '@testing-library/react-native';
 import type {Album, Track} from '../../../domain/album/types';
 import type {PlayerStoreState} from '../../../application/player/player-store';
+import type {PlaybackUseCases} from '../../../application/player/use-cases';
 import {renderWithServices} from '../../test-utils/renderWithServices';
 import {createTestServices} from '../../test-utils/services';
 import {AlbumScreen} from './AlbumScreen';
@@ -22,12 +23,16 @@ const track1: Track = {
 
 const track2: Track = {...track1, path: '/b.m4a', title: 'Title 2'};
 
-async function renderScreen(state?: Partial<PlayerStoreState>) {
+async function renderScreen(
+  state?: Partial<PlayerStoreState>,
+  playbackOverrides: Partial<PlaybackUseCases> = {},
+) {
   const {store, services} = createTestServices();
   store.set({albums: [album]});
   if (state) {
     store.set(state);
   }
+  services.playback = {...services.playback, ...playbackOverrides};
   await renderWithServices(
     <AlbumScreen
       albumId="album-1"
@@ -76,5 +81,35 @@ describe('AlbumScreen', () => {
 
     await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
     expect(screen.getByRole('button', {name: 'Удалить'})).toBeTruthy();
+  });
+
+  it('подтверждение удаления предлагает «из альбома» и «с устройства»', async () => {
+    const removeTracks = jest.fn(async () => {});
+    const deleteLibraryTracks = jest.fn(async () => {});
+    await renderScreen({queue: [track1, track2]}, {removeTracks, deleteLibraryTracks});
+
+    fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
+    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', {name: 'Удалить'}));
+
+    await waitFor(() => expect(screen.getByText('Удалить из альбома')).toBeTruthy());
+    fireEvent.press(screen.getByText('Удалить из альбома'));
+
+    await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([0]));
+    expect(deleteLibraryTracks).not.toHaveBeenCalled();
+  });
+
+  it('«Удалить с устройства» удаляет треки из библиотеки', async () => {
+    const deleteLibraryTracks = jest.fn(async () => {});
+    await renderScreen({queue: [track1, track2]}, {deleteLibraryTracks});
+
+    fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
+    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', {name: 'Удалить'}));
+
+    await waitFor(() => expect(screen.getByText('Удалить с устройства')).toBeTruthy());
+    fireEvent.press(screen.getByText('Удалить с устройства'));
+
+    await waitFor(() => expect(deleteLibraryTracks).toHaveBeenCalledWith(['/a.m4a']));
   });
 });
