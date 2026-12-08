@@ -192,6 +192,45 @@ describe('createPlayerUseCases', () => {
     expect(port.restoreAt).toHaveBeenCalledWith(1, 2465);
   });
 
+  it('позиция читается до setQueue и не затирается событием', async () => {
+    const store = createPlayerStore();
+    let savedIndex = 1;
+    let savedPosition = 2465;
+    let emit: (state: PlayerState) => void = () => {};
+    const port = fakePort({
+      setQueue: jest.fn(async () => {
+        // The native emits a state with index/position 0 right after replacing the queue.
+        emit({...playerState, index: 0, positionMs: 0});
+        return playerState;
+      }),
+      subscribe: jest.fn((listener: (state: PlayerState) => void) => {
+        emit = listener;
+        return () => {};
+      }),
+    });
+    const storage = fakeStorage({
+      loadAlbums: async () => [album],
+      loadTracks: async () => [track],
+      loadAlbumTracks: async () => [track.path],
+      loadCurrentAlbumId: () => 'album-1',
+      loadIndex: () => savedIndex,
+      saveIndex: (_albumId: string, value: number) => {
+        savedIndex = value;
+      },
+      loadPosition: () => savedPosition,
+      savePosition: (_albumId: string, value: number) => {
+        savedPosition = value;
+      },
+    });
+    const useCases = createPlayerUseCases({port, store, storage});
+
+    const off = useCases.attach();
+    await useCases.restore();
+
+    expect(port.restoreAt).toHaveBeenCalledWith(1, 2465);
+    off();
+  });
+
   it('removeTrack убирает трек из альбома, не трогая библиотеку', async () => {
     const store = createPlayerStore();
     const second: Track = {...track, path: '/b.m4a', title: 'B'};
@@ -211,6 +250,27 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().tracks).toEqual([track, second]);
     expect(store.getState().editIndex).toBeNull();
     expect(port.removeTrack).toHaveBeenCalledWith(0);
+  });
+
+  it('moveTrack переставляет очередь, сохраняет порядок и двигает нативную очередь', async () => {
+    const store = createPlayerStore();
+    const a = track;
+    const b: Track = {...track, path: '/b.m4a', title: 'B'};
+    const c: Track = {...track, path: '/c.m4a', title: 'C'};
+    store.set({tracks: [a, b, c], albums: [album], currentAlbumId: 'album-1', queue: [a, b, c]});
+    const port = fakePort();
+    const saveAlbumTracks = jest.fn(async (_albumId: string, _paths: string[]) => {});
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({saveAlbumTracks}),
+    });
+
+    await useCases.moveTrack(0, 2);
+
+    expect(store.getState().queue.map(item => item.path)).toEqual(['/b.m4a', '/c.m4a', '/a.m4a']);
+    expect(saveAlbumTracks).toHaveBeenCalledWith('album-1', ['/b.m4a', '/c.m4a', '/a.m4a']);
+    expect(port.move).toHaveBeenCalledWith(0, 2);
   });
 
   it('applyEq обновляет трек и в очереди, и в библиотеке по path', async () => {

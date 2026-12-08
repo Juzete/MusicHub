@@ -1,4 +1,5 @@
 import {resolveAlbumTracks} from '../../domain/album/queue';
+import {moveTrack as reorderTracks} from '../../domain/album/reorder';
 import {newAlbum, type Album, type Track} from '../../domain/album/types';
 import {toAppError} from '../../ports/errors';
 import type {EqPatch, PlayerPort, TrimPatch} from '../../ports/player-port';
@@ -75,14 +76,17 @@ export function createPlayerUseCases({
       orderedPaths = [];
     }
     const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
+    // Read the saved position BEFORE `setQueue`: the queue event reports index/position 0, and the
+    // `attach` subscription would otherwise persist those zeros over the real stored value
+    // (ARCHITECTURE §8.1).
+    const index = storage.loadIndex(albumId);
+    const position = storage.loadPosition(albumId);
     set({currentAlbumId: albumId, queue, editIndex: null, eq: null, trim: null});
     if (!port.available) {
       return;
     }
     try {
       set({player: await port.setQueue(queue)});
-      const index = storage.loadIndex(albumId);
-      const position = storage.loadPosition(albumId);
       if (index > 0 || position > 0) {
         set({player: await port.restoreAt(index, position)});
       }
@@ -304,6 +308,31 @@ export function createPlayerUseCases({
     }
   };
 
+  /** Переставляет треки в открытом альбоме; нативная очередь двигается тем же правилом. */
+  const moveTrack = async (from: number, to: number) => {
+    const {queue, currentAlbumId} = getState();
+    if (currentAlbumId === null) {
+      return;
+    }
+    const nextQueue = reorderTracks(queue, from, to);
+    if (nextQueue === queue) {
+      return;
+    }
+    set({queue: nextQueue});
+    await storage.saveAlbumTracks(
+      currentAlbumId,
+      nextQueue.map(track => track.path),
+    );
+    if (!port.available) {
+      return;
+    }
+    try {
+      set({player: await port.move(from, to)});
+    } catch (error) {
+      set({status: `Не переставилось: ${toAppError(error).message}`});
+    }
+  };
+
   /** Подписка на состояние натива; заодно сохраняет индекс и позицию в MMKV по текущему альбому. */
   const attach = () =>
     port.subscribe(state => {
@@ -324,6 +353,7 @@ export function createPlayerUseCases({
     toggle,
     next,
     removeTrack,
+    moveTrack,
     openTrackEditor,
     closeTrackEditor,
     applyEq,

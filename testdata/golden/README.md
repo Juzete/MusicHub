@@ -14,6 +14,7 @@
 | `trim-rules.json` | `mobile/App.tsx:674-695` |
 | `source-routing.json` | `mobile/App.tsx:224,270-282` |
 | `cover-color.json` | `mobile/src/domain/album/cover.ts` (fallback-цвет; добавлен на этапе обложек, ADR-0010; проверен `cover.test.ts`) |
+| `reorder.json` | `mobile/src/domain/album/reorder.ts` (правило перестановки; ADR-0011; проверен `reorder.test.ts`) |
 
 Правило CHARTER §5.2 (фикстуры снимает человек, агент не выдумывает значения) соблюдается так:
 это характеризация **нашего** работающего кода. Если семантика намеренно меняется — сначала

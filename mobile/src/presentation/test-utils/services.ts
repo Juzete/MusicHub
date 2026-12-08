@@ -17,6 +17,7 @@ const playback: PlaybackUseCases = {
   toggle: async () => {},
   next: async () => {},
   removeTrack: async () => {},
+  moveTrack: async () => {},
   openTrackEditor: () => {},
   closeTrackEditor: () => {},
   applyEq: async () => {},
