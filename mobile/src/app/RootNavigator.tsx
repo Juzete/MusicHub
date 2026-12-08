@@ -39,9 +39,11 @@ export function RootNavigator() {
     };
     bootstrap();
     const detach = playback.attach();
+    const detachImporter = importer.attach();
     return () => {
       active = false;
       detach();
+      detachImporter();
     };
   }, [playback, importer]);
 

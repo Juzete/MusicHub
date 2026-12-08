@@ -14,6 +14,8 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import com.juzetemusichub.AppConstants
+import com.juzetemusichub.importing.ImportControl
+import com.juzetemusichub.importing.ImportEvents
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -36,6 +38,7 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
 
   @ReactMethod
   fun extractAudio(inputName: String, promise: Promise) {
+    ImportControl.reset()
     val inputDir = reactApplicationContext.getExternalFilesDir(null)
     val input = File(inputDir, inputName)
     if (!input.isFile) {
@@ -89,9 +92,16 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
         }
       val buffer = ByteBuffer.allocate(maxInputSize)
       val info = MediaCodec.BufferInfo()
+      val sourceDurationUs =
+        if (audioFormat.containsKey(MediaFormat.KEY_DURATION)) {
+          audioFormat.getLong(MediaFormat.KEY_DURATION)
+        } else {
+          -1L
+        }
       var samples = 0L
 
       while (true) {
+        ImportControl.check()
         val size = extractor.readSampleData(buffer, 0)
         if (size < 0) break
         info.offset = 0
@@ -100,6 +110,15 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
         info.flags = extractor.sampleFlags
         muxer.writeSampleData(outTrack, buffer, info)
         samples += 1
+        if (samples % 64L == 0L) {
+          val ratio =
+            if (sourceDurationUs > 0) {
+              info.presentationTimeUs.toDouble() / sourceDurationUs
+            } else {
+              0.0
+            }
+          ImportEvents.progress(reactApplicationContext, "extract", ratio, output.length())
+        }
         if (!extractor.advance()) break
       }
 
@@ -108,13 +127,6 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
       muxer = null
       extractor.release()
       extractor = null
-
-      val sourceDurationUs =
-        if (audioFormat.containsKey(MediaFormat.KEY_DURATION)) {
-          audioFormat.getLong(MediaFormat.KEY_DURATION)
-        } else {
-          -1L
-        }
 
       // Measure the written file independently, so duration parity is evidence and not an echo of
       // the source metadata we already had in hand. Released explicitly: MediaMetadataRetriever only
@@ -142,6 +154,9 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
         putString("source", source)
       }
       promise.resolve(result)
+    } catch (error: ImportControl.CancelledException) {
+      output.delete()
+      promise.reject("CANCELLED", "Извлечение отменено")
     } catch (error: Throwable) {
       promise.reject("EXTRACT_FAILED", error.message ?: error.javaClass.simpleName, error)
     } finally {
@@ -154,6 +169,13 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
       } catch (_: Throwable) {
       }
     }
+  }
+
+  /** Stops the current import; the running loop rejects with `CANCELLED`. */
+  @ReactMethod
+  fun cancelImport(promise: Promise) {
+    ImportControl.cancel()
+    promise.resolve(null)
   }
 
   /**

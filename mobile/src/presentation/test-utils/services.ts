@@ -9,7 +9,7 @@ import type {AppServices} from '../../app/providers';
  */
 
 const playback: PlaybackUseCases = {
-  addTrack: async () => {},
+  addTrack: async () => 'added',
   addLibraryTrackToAlbum: async () => null,
   addTracksToAlbum: async () => {},
   deleteLibraryTracks: async () => {},
@@ -36,6 +36,8 @@ const playback: PlaybackUseCases = {
 const importer: ImportUseCases = {
   extractAndAdd: async () => {},
   resolveLink: async () => {},
+  cancelImport: async () => {},
+  attach: () => () => {},
   consumeShare: async () => {},
   loadCookieStatus: async () => {},
   readClipboard: async () => null,

@@ -11,7 +11,7 @@
 |---|---|
 | `duration.json` | `mobile/App.tsx:151-162` |
 | `eq-presets.json` | `PlayerEngine.kt:58-63`, `mobile/App.tsx:717-718` |
-| `trim-rules.json` | `mobile/App.tsx:674-695` |
+| `trim-rules.json` | `mobile/src/domain/trim/rules.ts` (шаг 1 с; уточнён решением владельца, хвосты S1) |
 | `source-routing.json` | `mobile/App.tsx:224,270-282` |
 | `cover-color.json` | `mobile/src/domain/album/cover.ts` (fallback-цвет; добавлен на этапе обложек, ADR-0010; проверен `cover.test.ts`) |
 | `reorder.json` | `mobile/src/domain/album/reorder.ts` (правило перестановки; ADR-0011; проверен `reorder.test.ts`) |

@@ -5,6 +5,17 @@ import {useAppServices, useAppState} from '../../../app/providers';
 import {Sheet} from '../../components/Sheet';
 import {WideButton} from '../../components/WideButton';
 import {Hint} from '../../components/Hint';
+import {StatusText} from '../../components/StatusText';
+
+function phaseLabel(phase: string | null): string {
+  if (phase === 'download') {
+    return 'Скачиваю видео…';
+  }
+  if (phase === 'extract') {
+    return 'Извлекаю звук…';
+  }
+  return 'Готовим трек…';
+}
 
 export function AddTrackSheet({
   onClose,
@@ -13,7 +24,7 @@ export function AddTrackSheet({
   onClose: () => void;
   onOpenCookies: () => void;
 }) {
-  const {busy, cookies, tracks, queue} = useAppState();
+  const {busy, cookies, tracks, queue, importProgress, importPhase, status} = useAppState();
   const {importer, playback} = useAppServices();
   const [link, setLink] = useState('');
 
@@ -33,12 +44,27 @@ export function AddTrackSheet({
       return;
     }
     setLink('');
-    onClose();
+    // Keep the sheet open: it is also the place where progress and «Отмена» live.
     await importer.resolveLink(url);
   };
 
   return (
     <Sheet title="Добавить трек" onClose={onClose}>
+      {busy ? (
+        <View style={styles.progressBox}>
+          <Text style={styles.progressLabel}>
+            {phaseLabel(importPhase)}
+            {importProgress != null ? ` · ${Math.round(importProgress * 100)}%` : ''}
+          </Text>
+          <View style={styles.progressTrack}>
+            <View
+              style={[styles.progressFill, {width: `${Math.round((importProgress ?? 0) * 100)}%`}]}
+            />
+          </View>
+          <WideButton label="Отмена" onPress={() => importer.cancelImport()} />
+        </View>
+      ) : null}
+      <StatusText status={status} />
       {library.length > 0 && (
         <>
           <Text style={styles.label}>Из библиотеки</Text>
@@ -123,6 +149,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   buttonRow: {flexDirection: 'row', gap: 10, marginTop: 10},
+  progressBox: {gap: 8, marginTop: 6},
+  progressLabel: {color: colors.textSecondary, fontSize: typography.caption},
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.control,
+    overflow: 'hidden',
+  },
+  progressFill: {height: 6, backgroundColor: colors.accent},
   libraryList: {gap: 6},
   libraryRow: {
     flexDirection: 'row',

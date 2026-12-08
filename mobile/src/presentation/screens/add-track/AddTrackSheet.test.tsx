@@ -1,5 +1,5 @@
 import React from 'react';
-import {screen} from '@testing-library/react-native';
+import {fireEvent, screen} from '@testing-library/react-native';
 import type {Track} from '../../../domain/album/types';
 import {renderWithServices} from '../../test-utils/renderWithServices';
 import {createTestServices} from '../../test-utils/services';
@@ -53,5 +53,21 @@ describe('AddTrackSheet', () => {
 
     expect(screen.getByText('Из библиотеки')).toBeTruthy();
     expect(screen.getByText('Title')).toBeTruthy();
+  });
+
+  it('во время импорта показывает прогресс и «Отмена»', async () => {
+    const {store, services} = createTestServices();
+    const cancel = jest.fn(async () => {});
+    services.importer = {...services.importer, cancelImport: cancel};
+    store.set({busy: true, importProgress: 0.4, importPhase: 'download'});
+
+    await renderWithServices(
+      <AddTrackSheet onClose={() => {}} onOpenCookies={() => {}} />,
+      services,
+    );
+
+    expect(screen.getByText(/Скачиваю видео… · 40%/)).toBeTruthy();
+    fireEvent.press(screen.getByText('Отмена'));
+    expect(cancel).toHaveBeenCalled();
   });
 });

@@ -27,6 +27,9 @@ export type ResolvedLink = {
 
 export type CookieState = {present: boolean; cookies: number; hasTiktok: boolean};
 
+/** Прогресс длинного импорта: фаза и доля 0..1. */
+export type ImportProgress = {phase: string; progress: number; bytes?: number};
+
 export interface ImportPort {
   readonly audioAvailable: boolean;
   readonly linkAvailable: boolean;
@@ -41,4 +44,7 @@ export interface ImportPort {
   clearCookies(): Promise<void>;
   capture(url: string): Promise<string>;
   download(url: string, fileName: string): Promise<{fileName: string; bytes: number}>;
+  /** Останавливает текущий импорт; нативный цикл отвечает `CANCELLED`. */
+  cancelImport(): Promise<void>;
+  onProgress(listener: (progress: ImportProgress) => void): () => void;
 }

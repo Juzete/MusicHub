@@ -23,6 +23,7 @@ function fakeNative(): ImportNative {
     AudioImport: {
       extractAudio: jest.fn().mockResolvedValue(extract),
       deleteFiles: jest.fn().mockResolvedValue([]),
+      cancelImport: jest.fn().mockResolvedValue(null),
     },
     LinkImport: {
       resolve: jest.fn().mockResolvedValue(link),
@@ -37,9 +38,13 @@ function fakeNative(): ImportNative {
   };
 }
 
+function fakeEvents() {
+  return {addListener: jest.fn(() => ({remove: jest.fn()}))};
+}
+
 describe('createImportAdapter', () => {
   it('выставляет флаги доступности', () => {
-    const port = createImportAdapter(fakeNative());
+    const port = createImportAdapter(fakeNative(), fakeEvents());
 
     expect(port.audioAvailable).toBe(true);
     expect(port.linkAvailable).toBe(true);
@@ -48,7 +53,7 @@ describe('createImportAdapter', () => {
 
   it('делегирует вызовы и возвращает DTO', async () => {
     const native = fakeNative();
-    const port = createImportAdapter(native);
+    const port = createImportAdapter(native, fakeEvents());
 
     await expect(port.extractAudio('in.mp4')).resolves.toEqual(extract);
     await expect(port.resolveLink('https://x')).resolves.toEqual(link);
@@ -56,8 +61,22 @@ describe('createImportAdapter', () => {
     expect(native.AudioImport?.extractAudio).toHaveBeenCalledWith('in.mp4');
   });
 
+  it('подписывается на прогресс и отменяет импорт', async () => {
+    const native = fakeNative();
+    const events = fakeEvents();
+    const port = createImportAdapter(native, events);
+    const listener = jest.fn();
+
+    const off = port.onProgress(listener);
+    expect(events.addListener).toHaveBeenCalledWith('ImportProgress', listener);
+    off();
+
+    await port.cancelImport();
+    expect(native.AudioImport?.cancelImport).toHaveBeenCalled();
+  });
+
   it('без модулей: cookies — null/no-op, импорт отклоняется', async () => {
-    const port = createImportAdapter({});
+    const port = createImportAdapter({}, fakeEvents());
 
     expect(port.audioAvailable).toBe(false);
     await expect(port.setCookies('c.txt')).resolves.toBeNull();

@@ -1,12 +1,11 @@
 /**
- * Правила шага трима из `mobile/App.tsx:674-695`.
- *
- * Фаза 0: характеризация текущего поведения. Нативный кламп (минимум 1000 мс, границы
- * длительности) живёт в `PlayerEngine.setTrim` и проверяется отдельно в Фазе 5.
+ * Правила шага трима. Шаг уточнён с 5 с до 1 с (хвосты S1, 2026-12-08): 5 с — слишком грубо для
+ * коротких видео. Нативный кламп (минимум 1000 мс, границы длительности) живёт в
+ * `PlayerEngine.setTrim` и проверяется отдельно в Фазе 5.
  * Ожидаемые значения — `testdata/golden/trim-rules.json`.
  */
 
-export const TRIM_STEP_MS = 5000;
+export const TRIM_STEP_MS = 1000;
 export const MIN_TRIM_LENGTH_MS = 1000;
 
 export function trimStepStartMinus(startMs: number): number {

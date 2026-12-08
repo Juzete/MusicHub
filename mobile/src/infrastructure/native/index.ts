@@ -2,7 +2,7 @@ import {DeviceEventEmitter, NativeModules} from 'react-native';
 import {createCookieAdapter, type CookieNative} from './cookie-adapter';
 import type {EventEmitterLike} from './events';
 import {createFilesAdapter} from './files-adapter';
-import {createImportAdapter, type ImportNative} from './import-adapter';
+import {createImportAdapter, type ImportEventsLike, type ImportNative} from './import-adapter';
 import {createPlayerAdapter, type PlayerNative} from './player-adapter';
 import {createShareAdapter, type ShareNative} from './share-adapter';
 
@@ -26,12 +26,19 @@ const events: EventEmitterLike = {
   addListener: (event, listener) => DeviceEventEmitter.addListener(event, listener),
 };
 
+const importEvents: ImportEventsLike = {
+  addListener: (event, listener) => DeviceEventEmitter.addListener(event, listener),
+};
+
 export const playerPort = createPlayerAdapter(native.Player, events);
-export const importPort = createImportAdapter({
-  AudioImport: native.AudioImport,
-  LinkImport: native.LinkImport,
-  WebCapture: native.WebCapture,
-});
+export const importPort = createImportAdapter(
+  {
+    AudioImport: native.AudioImport,
+    LinkImport: native.LinkImport,
+    WebCapture: native.WebCapture,
+  },
+  importEvents,
+);
 export const sharePort = createShareAdapter(native.ShareImport, events);
 export const cookiePort = createCookieAdapter(native.CookieHarvester);
 export const filesPort = createFilesAdapter(

@@ -1,9 +1,16 @@
-import type {CookieState, ExtractResult, ImportPort, ResolvedLink} from '../../ports/import-port';
+import type {
+  CookieState,
+  ExtractResult,
+  ImportPort,
+  ImportProgress,
+  ResolvedLink,
+} from '../../ports/import-port';
 import {nativeCall, toAppError} from '../errors';
 
 export type AudioImportNative = {
   extractAudio: (fileName: string) => Promise<ExtractResult>;
   deleteFiles: (paths: string[]) => Promise<string[]>;
+  cancelImport: () => Promise<null>;
 };
 
 export type LinkImportNative = {
@@ -24,10 +31,14 @@ export type ImportNative = {
   WebCapture?: WebCaptureNative;
 };
 
+export type ImportEventsLike = {
+  addListener(event: string, listener: (payload: ImportProgress) => void): {remove(): void};
+};
+
 const unavailable = (code: string, message: string): Promise<never> =>
   Promise.reject(toAppError({code, message}));
 
-export function createImportAdapter(native: ImportNative): ImportPort {
+export function createImportAdapter(native: ImportNative, events: ImportEventsLike): ImportPort {
   const {AudioImport, LinkImport, WebCapture} = native;
 
   return {
@@ -66,5 +77,16 @@ export function createImportAdapter(native: ImportNative): ImportPort {
       WebCapture
         ? nativeCall('IMPORT_FAILED', () => WebCapture.download(url, fileName))
         : unavailable('CAPTURE_UNAVAILABLE', 'Модуль перехвата видео не подключён'),
+    cancelImport: async () => {
+      if (AudioImport) {
+        await nativeCall('IMPORT_FAILED', async () => {
+          await AudioImport.cancelImport();
+        });
+      }
+    },
+    onProgress: listener => {
+      const subscription = events.addListener('ImportProgress', listener);
+      return () => subscription.remove();
+    },
   };
 }

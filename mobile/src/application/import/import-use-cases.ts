@@ -26,7 +26,7 @@ export function createImportUseCases({
   sharePort: SharePort;
   cookiePort: CookiePort;
 }) {
-  const {set} = store;
+  const {getState, set} = store;
   const {addTrack} = playback;
 
   const extractAndAdd = async (fileName: string, title: string) => {
@@ -34,22 +34,27 @@ export function createImportUseCases({
       set({status: 'Модуль импорта не подключён'});
       return;
     }
-    set({busy: true, status: `Извлекаю звук из «${title}»…`});
+    set({
+      busy: true,
+      importProgress: null,
+      importPhase: null,
+      status: `Извлекаю звук из «${title}»…`,
+    });
     try {
       const extracted = await importPort.extractAudio(fileName);
-      await addTrack({
+      const result = await addTrack({
         ...newTrack(extracted.outputPath, title, extracted.outputDurationMs),
         coverPath: extracted.coverPath,
         coverColor: extracted.coverColor,
         source: extracted.source,
         createdAtMs: Date.now(),
       });
-      set({status: `Добавлено: ${title}`});
+      set({status: result === 'duplicate' ? `Уже есть: ${title}` : `Добавлено: ${title}`});
     } catch (error) {
       const e = toAppError(error);
       set({status: `Ошибка ${e.code}: ${e.message}`});
     } finally {
-      set({busy: false});
+      set({busy: false, importProgress: null, importPhase: null});
     }
   };
 
@@ -57,30 +62,36 @@ export function createImportUseCases({
     if (!importPort.audioAvailable) {
       return;
     }
-    set({busy: true});
+    set({busy: true, importProgress: null, importPhase: null});
     try {
       // TikTok refuses our extractor on Android, so let the site's own player fetch the file and
       // take that URL instead. Other sites keep the yt-dlp path.
       if (isTiktokUrl(url) && importPort.captureAvailable) {
+        const idMatch = url.match(/video\/(\d+)/);
+        const tiktokTitle = idMatch ? `tiktok-${idMatch[1]}` : 'tiktok';
+        if (getState().tracks.some(track => track.title === tiktokTitle)) {
+          set({status: `Уже есть: ${tiktokTitle}`});
+          return;
+        }
         set({status: 'Открываю страницу, чтобы забрать видео…'});
         const capturedUrl = await importPort.capture(url);
         set({status: 'Скачиваю видео…'});
         const downloaded = await importPort.download(capturedUrl, `captured-${Date.now()}.mp4`);
         set({status: 'Извлекаю звук…'});
         const extracted = await importPort.extractAudio(downloaded.fileName);
-        const idMatch = url.match(/video\/(\d+)/);
-        await addTrack({
-          ...newTrack(
-            extracted.outputPath,
-            idMatch ? `tiktok-${idMatch[1]}` : 'tiktok',
-            extracted.outputDurationMs,
-          ),
+        const result = await addTrack({
+          ...newTrack(extracted.outputPath, tiktokTitle, extracted.outputDurationMs),
           coverPath: extracted.coverPath,
           coverColor: extracted.coverColor,
           source: 'video',
           createdAtMs: Date.now(),
         });
-        set({status: `Добавлено из TikTok: ${(downloaded.bytes / 1024 / 1024).toFixed(1)} МБ`});
+        set({
+          status:
+            result === 'duplicate'
+              ? `Уже есть: ${tiktokTitle}`
+              : `Добавлено из TikTok: ${(downloaded.bytes / 1024 / 1024).toFixed(1)} МБ`,
+        });
         return;
       }
 
@@ -90,19 +101,47 @@ export function createImportUseCases({
       }
       set({status: 'Разбираю ссылку…'});
       const resolved = await importPort.resolveLink(url);
-      await addTrack({
+      if (getState().tracks.some(track => track.title === resolved.title)) {
+        set({status: `Уже есть: ${resolved.title}`});
+        return;
+      }
+      const result = await addTrack({
         ...newTrack(resolved.path, resolved.title, resolved.durationMs),
         source: 'video',
         createdAtMs: Date.now(),
       });
-      set({status: `Добавлено по ссылке: ${resolved.title}`});
+      set({
+        status:
+          result === 'duplicate'
+            ? `Уже есть: ${resolved.title}`
+            : `Добавлено по ссылке: ${resolved.title}`,
+      });
     } catch (error) {
       const e = toAppError(error);
       set({status: `Не получилось ${e.code}: ${e.message}`});
     } finally {
-      set({busy: false});
+      set({busy: false, importProgress: null, importPhase: null});
     }
   };
+
+  /** Останавливает текущий длинный импорт (download/extract/yt-dlp). */
+  const cancelImport = async () => {
+    try {
+      await importPort.cancelImport();
+      set({status: 'Отмена импорта…'});
+    } catch (error) {
+      set({status: `Не отменилось: ${toAppError(error).message}`});
+    }
+  };
+
+  /** Подписка на прогресс нативных фаз; обновляет store только во время импорта. */
+  const attach = () =>
+    importPort.onProgress(event => {
+      if (!getState().busy) {
+        return;
+      }
+      set({importProgress: event.progress, importPhase: event.phase});
+    });
 
   const consumeShare = async () => {
     if (!sharePort.available) {
@@ -192,6 +231,8 @@ export function createImportUseCases({
   return {
     extractAndAdd,
     resolveLink,
+    cancelImport,
+    attach,
     consumeShare,
     loadCookieStatus,
     readClipboard,

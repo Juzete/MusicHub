@@ -167,6 +167,26 @@ describe('createPlayerUseCases', () => {
     expect(port.syncQueue).not.toHaveBeenCalled();
   });
 
+  it('addTrack не дублирует трек с тем же путём', async () => {
+    const store = createPlayerStore();
+    store.set({tracks: [track], albums: [album], currentAlbumId: 'album-1', queue: [track]});
+    const saveAlbumTracks = jest.fn(async () => {});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({
+        loadAlbumTracks: async () => ['/a.m4a'],
+        saveAlbumTracks,
+      }),
+    });
+
+    await expect(useCases.addTrack(track)).resolves.toBe('duplicate');
+
+    expect(store.getState().tracks).toEqual([track]);
+    expect(store.getState().queue).toEqual([track]);
+    expect(saveAlbumTracks).not.toHaveBeenCalled();
+  });
+
   it('createAlbum добавляет альбом, делает его текущим и открывает пустым', async () => {
     const store = createPlayerStore();
     const port = fakePort();

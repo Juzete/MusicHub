@@ -42,6 +42,7 @@ class CaptureActivity : Activity() {
   private var overlay: View? = null
   private val handler = Handler(Looper.getMainLooper())
   private var revealed = false
+  private var reported = false
 
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,6 +52,7 @@ class CaptureActivity : Activity() {
       finish()
       return
     }
+    CaptureStore.finishActivity = { finish() }
 
     val web = WebView(this).apply {
       layoutParams = FrameLayout.LayoutParams(
@@ -91,6 +93,7 @@ class CaptureActivity : Activity() {
       ): WebResourceResponse? {
         val url = request.url?.toString()
         if (url != null && CaptureStore.looksLikeMedia(url)) {
+          reported = true
           CaptureStore.report(url)
           handler.post { finish() }
         }
@@ -117,6 +120,7 @@ class CaptureActivity : Activity() {
           ) { raw ->
             val src = raw?.trim('"')?.replace("\\/", "/") ?: return@evaluateJavascript
             if (src.startsWith("http") && CaptureStore.looksLikeMedia(src)) {
+              reported = true
               CaptureStore.report(src)
               finish()
             }
@@ -214,6 +218,11 @@ class CaptureActivity : Activity() {
     webView?.stopLoading()
     webView?.destroy()
     webView = null
+    CaptureStore.finishActivity = null
+    // Back press or the module's timeout: unblock the waiting promise instead of leaving it hanging.
+    if (!reported) {
+      CaptureStore.cancelled()
+    }
     super.onDestroy()
   }
 

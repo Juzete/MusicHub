@@ -10,7 +10,10 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.juzetemusichub.AppConstants
+import com.juzetemusichub.importing.ImportControl
+import com.juzetemusichub.importing.ImportEvents
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -33,6 +36,7 @@ class WebCaptureModule(reactContext: ReactApplicationContext) :
       if (!settled) {
         settled = true
         CaptureStore.reset()
+        CaptureStore.finishActivity?.invoke()
         promise.reject(
           "CAPTURE_TIMEOUT",
           "Страница не запросила видео за $TIMEOUT_MS мс — возможно, оно не автовоспроизводится",
@@ -45,6 +49,13 @@ class WebCaptureModule(reactContext: ReactApplicationContext) :
         settled = true
         handler.removeCallbacks(timeout)
         promise.resolve(found)
+      }
+    }
+    CaptureStore.onCancelled = {
+      if (!settled) {
+        settled = true
+        handler.removeCallbacks(timeout)
+        promise.reject("CAPTURE_CANCELLED", "Захват отменён")
       }
     }
 
@@ -67,6 +78,7 @@ class WebCaptureModule(reactContext: ReactApplicationContext) :
   fun download(url: String, fileName: String, promise: Promise) {
     Thread {
       try {
+        ImportControl.reset()
         val directory = reactApplicationContext.getExternalFilesDir(null)
           ?: throw IllegalStateException("External files directory is unavailable")
         directory.mkdirs()
@@ -90,8 +102,26 @@ class WebCaptureModule(reactContext: ReactApplicationContext) :
           return@Thread
         }
 
+        val total = connection.contentLengthLong
+        var copied = 0L
+        val buffer = ByteArray(64 * 1024)
         connection.inputStream.use { input ->
-          target.outputStream().use { output -> input.copyTo(output) }
+          FileOutputStream(target).use { output ->
+            var read: Int
+            while (input.read(buffer).also { read = it } > 0) {
+              ImportControl.check()
+              output.write(buffer, 0, read)
+              copied += read
+              if (total > 0 && (copied / buffer.size) % 8 == 0L) {
+                ImportEvents.progress(
+                  reactApplicationContext,
+                  "download",
+                  copied.toDouble() / total,
+                  copied,
+                )
+              }
+            }
+          }
         }
         connection.disconnect()
 
@@ -107,6 +137,9 @@ class WebCaptureModule(reactContext: ReactApplicationContext) :
             putString("sourceUrl", url.take(120))
           },
         )
+      } catch (error: ImportControl.CancelledException) {
+        reactApplicationContext.getExternalFilesDir(null)?.let { File(it, fileName).delete() }
+        promise.reject("CANCELLED", "Загрузка отменена")
       } catch (error: Throwable) {
         promise.reject("DOWNLOAD_FAILED", error.message ?: error.javaClass.simpleName, error)
       }

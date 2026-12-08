@@ -9,6 +9,8 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableMap
 import com.juzetemusichub.AppConstants
+import com.juzetemusichub.importing.ImportControl
+import com.juzetemusichub.importing.ImportEvents
 import dev.ffmpegkit_maintained.ytdlp.DownloadProgressCallback
 import dev.ffmpegkit_maintained.ytdlp.LogCallback
 import dev.ffmpegkit_maintained.ytdlp.YtDlp
@@ -111,6 +113,7 @@ class LinkImportModule(reactContext: ReactApplicationContext) :
     Thread {
       var activeVersion = "?"
       try {
+        ImportControl.reset()
         YtDlp.init(reactApplicationContext)
         activeVersion = overrideBundledYtDlp()
         val patchedVersion = activeVersion
@@ -132,11 +135,25 @@ class LinkImportModule(reactContext: ReactApplicationContext) :
         cookiesFile()?.let { cookies -> request.addOption("--cookies", cookies.absolutePath) }
 
         val log = StringBuilder()
-        val response = YtDlp.executeDebug(
+        val future = YtDlp.executeDebug(
           request,
           LogCallback { line, _ -> synchronized(log) { log.append(line).append('\n') } },
-          DownloadProgressCallback { _, _, _ -> },
-        ).get()
+          DownloadProgressCallback { progress, bytes, _ ->
+            ImportEvents.progress(
+              reactApplicationContext,
+              "download",
+              progress.toDouble(),
+              bytes,
+            )
+          },
+        )
+        ImportControl.watch(future)
+        val response = future.get()
+
+        if (ImportControl.isCancelled) {
+          promise.reject("CANCELLED", "Импорт отменён")
+          return@Thread
+        }
 
         if (response.exitCode != 0) {
           val detail = synchronized(log) { log.toString() }.trim().takeLast(400)
@@ -165,6 +182,10 @@ class LinkImportModule(reactContext: ReactApplicationContext) :
             putString("ytdlpVersion", patchedVersion)
           },
         )
+      } catch (error: ImportControl.CancelledException) {
+        promise.reject("CANCELLED", "Импорт отменён")
+      } catch (error: java.util.concurrent.CancellationException) {
+        promise.reject("CANCELLED", "Импорт отменён")
       } catch (error: Throwable) {
         promise.reject(
           "LINK_FAILED",

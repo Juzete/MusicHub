@@ -28,7 +28,9 @@
 
 - «Из библиотеки»: тап по файлу → `playback.addLibraryTrackToAlbum` (в текущий альбом);
 - «Вставить из буфера» → `importer.readClipboard`;
-- «Добавить» → `importer.resolveLink` (TikTok — через capture/download, остальное — yt-dlp);
+- «Добавить» → `importer.resolveLink` (TikTok — через capture/download, остальное — yt-dlp); шит
+  остаётся открытым и показывает **прогресс** (фаза + %) и «Отмена» → `importer.cancelImport`;
+- повторный импорт того же файла/ссылки не создаёт дубль — статус «Уже есть: …»;
 - «Получить/Обновить» → маршрут `cookie-browser`;
 - «Убрать» → `importer.clearCookies`;
 - «Готово» → назад к альбому.

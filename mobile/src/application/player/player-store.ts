@@ -25,6 +25,10 @@ export type PlayerStoreState = {
   queue: Track[];
   player: PlayerState | null;
   busy: boolean;
+  /** 0..1 во время длинного импорта; `null` — прогресс не идёт. */
+  importProgress: number | null;
+  /** Фаза импорта: `download`, `extract`; `null` — импорт не идёт. */
+  importPhase: string | null;
   cookies: CookieState;
   editIndex: number | null;
   eq: EqState | null;
@@ -49,6 +53,8 @@ export function createPlayerStore(): PlayerStore {
     queue: [],
     player: null,
     busy: false,
+    importProgress: null,
+    importPhase: null,
     cookies: EMPTY_COOKIES,
     editIndex: null,
     eq: null,

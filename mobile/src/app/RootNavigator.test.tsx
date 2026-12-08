@@ -36,6 +36,8 @@ function buildServices() {
   const importer = {
     extractAndAdd: jest.fn(),
     resolveLink: jest.fn(),
+    cancelImport: jest.fn(async () => {}),
+    attach: jest.fn(() => () => {}),
     consumeShare: jest.fn(async () => {}),
     loadCookieStatus: jest.fn(async () => {}),
     readClipboard: jest.fn(),

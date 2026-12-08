@@ -1,6 +1,7 @@
 import type {CookiePort} from '../../ports/cookie-port';
 import type {CookieState, ExtractResult, ImportPort, ResolvedLink} from '../../ports/import-port';
 import type {SharePort} from '../../ports/share-port';
+import type {Track} from '../../domain/album/types';
 import {createPlayerStore} from '../player/player-store';
 import type {PlaybackUseCases} from '../player/use-cases';
 import {createImportUseCases} from './import-use-cases';
@@ -27,6 +28,18 @@ const link: ResolvedLink = {
 
 const cookies: CookieState = {present: true, cookies: 3, hasTiktok: true};
 
+const knownTrack: Track = {
+  path: '/audio/known.m4a',
+  title: 'tiktok-123',
+  durationMs: 1000,
+  eqPreset: 'flat',
+  eqLow: 0,
+  eqMid: 0,
+  eqHigh: 0,
+  trimStartMs: 0,
+  trimEndMs: 0,
+};
+
 function fakeImport(overrides: Partial<ImportPort> = {}): ImportPort {
   return {
     audioAvailable: true,
@@ -39,6 +52,8 @@ function fakeImport(overrides: Partial<ImportPort> = {}): ImportPort {
     clearCookies: jest.fn(async () => {}),
     capture: jest.fn(async () => 'https://cdn/v.mp4'),
     download: jest.fn(async () => ({fileName: 'v.mp4', bytes: 1024 * 1024})),
+    cancelImport: jest.fn(async () => {}),
+    onProgress: jest.fn(() => () => {}),
     ...overrides,
   };
 }
@@ -64,7 +79,7 @@ function fakeCookie(overrides: Partial<CookiePort> = {}): CookiePort {
 
 function setup() {
   const store = createPlayerStore();
-  const playbook = {addTrack: jest.fn(async () => {})} as unknown as PlaybackUseCases;
+  const playbook = {addTrack: jest.fn(async () => 'added')} as unknown as PlaybackUseCases;
   const importPort = fakeImport();
   const sharePort = fakeShare();
   const cookiePort = fakeCookie();
@@ -149,6 +164,36 @@ describe('createImportUseCases', () => {
     expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({path: link.path}));
   });
 
+  it('повторный TikTok-импорт не качает видео', async () => {
+    const {store, playbook, importPort, useCases} = setup();
+    store.set({tracks: [knownTrack]});
+
+    await useCases.resolveLink('https://www.tiktok.com/@u/video/123');
+
+    expect(importPort.capture).not.toHaveBeenCalled();
+    expect(playbook.addTrack).not.toHaveBeenCalled();
+    expect(store.getState().status).toBe('Уже есть: tiktok-123');
+  });
+
+  it('повторная ссылка с тем же названием не добавляется', async () => {
+    const {store, playbook, useCases} = setup();
+    store.set({tracks: [{...knownTrack, title: 'B'}]});
+
+    await useCases.resolveLink('https://youtube.com/watch?v=abc');
+
+    expect(playbook.addTrack).not.toHaveBeenCalled();
+    expect(store.getState().status).toBe('Уже есть: B');
+  });
+
+  it('повторный файл сообщает «Уже есть»', async () => {
+    const {store, playbook, useCases} = setup();
+    (playbook.addTrack as jest.Mock).mockResolvedValueOnce('duplicate');
+
+    await useCases.extractAndAdd('in.mp4', 'Title');
+
+    expect(store.getState().status).toBe('Уже есть: Title');
+  });
+
   it('share с файлом cookies обновляет cookies', async () => {
     const {store, importPort} = setup();
     const sharePort = fakeShare({
@@ -226,5 +271,34 @@ describe('createImportUseCases', () => {
       hasTiktok: false,
     });
     expect(store.getState().status).toBe('Cookies удалены');
+  });
+
+  it('cancelImport останавливает импорт через порт', async () => {
+    const {importPort, store, useCases} = setup();
+
+    await useCases.cancelImport();
+
+    expect(importPort.cancelImport).toHaveBeenCalled();
+    expect(store.getState().status).toBe('Отмена импорта…');
+  });
+
+  it('attach обновляет прогресс только во время импорта', async () => {
+    const {importPort, store, useCases} = setup();
+    const listener = jest.fn();
+    (importPort.onProgress as jest.Mock).mockImplementationOnce(cb => {
+      listener.mockImplementation(cb);
+      return () => {};
+    });
+
+    const detach = useCases.attach();
+    listener({phase: 'download', progress: 0.5});
+    expect(store.getState().importProgress).toBeNull();
+
+    store.set({busy: true});
+    listener({phase: 'download', progress: 0.5});
+    expect(store.getState().importProgress).toBe(0.5);
+    expect(store.getState().importPhase).toBe('download');
+
+    detach();
   });
 });

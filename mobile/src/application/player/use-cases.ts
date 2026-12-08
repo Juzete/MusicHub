@@ -156,26 +156,38 @@ export function createPlayerUseCases({
     await loadViewedAlbumIntoPlayer();
   };
 
-  const addTrack = async (track: Track) => {
-    const tracks = [...getState().tracks, track];
-    set({tracks});
-    await persistTracks(tracks);
+  /**
+   * Кладёт трек в библиотеку и в просматриваемый альбом. Одинаковый `path` не дублируется:
+   * повторный импорт того же файла не перезаписывает EQ/трим и не создаёт второй строки.
+   * Возвращает `duplicate`, если трек уже был и в библиотеке, и в этом альбоме.
+   */
+  const addTrack = async (track: Track): Promise<'added' | 'duplicate'> => {
+    const existing = getState().tracks.find(item => item.path === track.path);
+    if (!existing) {
+      const tracks = [...getState().tracks, track];
+      set({tracks});
+      await persistTracks(tracks);
+    }
 
     const albumId = getState().currentAlbumId ?? (await ensureDefaultAlbum());
-    let orderedPaths: string[] = [];
-    try {
-      orderedPaths = await storage.loadAlbumTracks(albumId);
-    } catch {
-      orderedPaths = [];
+    let orderedPaths = await loadAlbumPaths(albumId);
+    const alreadyInAlbum = orderedPaths.includes(track.path);
+    if (alreadyInAlbum) {
+      return existing ? 'duplicate' : 'added';
     }
     orderedPaths = [...orderedPaths, track.path];
     await storage.saveAlbumTracks(albumId, orderedPaths);
     set({albumCounts: {...getState().albumCounts, [albumId]: orderedPaths.length}});
 
     // The album's cover defaults to the first covered track (ADR-0010).
+    const storedTrack = existing ?? track;
     const storedAlbum = getState().albums.find(item => item.id === albumId);
-    if (storedAlbum && !storedAlbum.coverPath && track.coverPath) {
-      const updated = {...storedAlbum, coverPath: track.coverPath, coverColor: track.coverColor};
+    if (storedAlbum && !storedAlbum.coverPath && storedTrack.coverPath) {
+      const updated = {
+        ...storedAlbum,
+        coverPath: storedTrack.coverPath,
+        coverColor: storedTrack.coverColor,
+      };
       set({albums: getState().albums.map(item => (item.id === albumId ? updated : item))});
       await persistAlbum(updated);
     }
@@ -190,6 +202,7 @@ export function createPlayerUseCases({
         set({status: `Не синхронизировалось: ${toAppError(error).message}`});
       }
     }
+    return 'added';
   };
 
   /** Кладёт уже импортированный трек из библиотеки в просматриваемый альбом. */

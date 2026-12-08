@@ -6,6 +6,10 @@ package com.juzetemusichub.capture
  */
 object CaptureStore {
   var onFound: ((String) -> Unit)? = null
+  var onCancelled: (() -> Unit)? = null
+
+  /** Set by [CaptureActivity]; lets the module close the page on timeout. */
+  var finishActivity: (() -> Unit)? = null
 
   fun report(url: String) {
     val listener = onFound ?: return
@@ -13,8 +17,15 @@ object CaptureStore {
     listener(url)
   }
 
+  fun cancelled() {
+    val listener = onCancelled ?: return
+    onCancelled = null
+    listener()
+  }
+
   fun reset() {
     onFound = null
+    onCancelled = null
   }
 
   /**
