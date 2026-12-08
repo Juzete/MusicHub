@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {StyleSheet, Text, TextInput, View} from 'react-native';
+import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import {colors, typography} from '../../../app/theme/tokens';
 import {useAppServices, useAppState} from '../../../app/providers';
 import {Sheet} from '../../components/Sheet';
@@ -13,9 +13,12 @@ export function AddTrackSheet({
   onClose: () => void;
   onOpenCookies: () => void;
 }) {
-  const {busy, cookies} = useAppState();
-  const {importer} = useAppServices();
+  const {busy, cookies, tracks, queue} = useAppState();
+  const {importer, playback} = useAppServices();
   const [link, setLink] = useState('');
+
+  const inAlbum = new Set(queue.map(track => track.path));
+  const library = tracks.filter(track => !inAlbum.has(track.path)).slice(0, 12);
 
   const paste = async () => {
     const text = await importer.readClipboard();
@@ -36,6 +39,29 @@ export function AddTrackSheet({
 
   return (
     <Sheet title="Добавить трек" onClose={onClose}>
+      {library.length > 0 && (
+        <>
+          <Text style={styles.label}>Из библиотеки</Text>
+          <View style={styles.libraryList}>
+            {library.map(track => (
+              <Pressable
+                key={track.path}
+                accessibilityRole="button"
+                accessibilityLabel={`Добавить ${track.title}`}
+                onPress={() => playback.addLibraryTrackToAlbum(track.path)}
+                style={styles.libraryRow}
+              >
+                <Text style={styles.libraryTitle} numberOfLines={1}>
+                  {track.title}
+                </Text>
+                <Text style={styles.libraryAdd}>＋</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Hint>Эти файлы уже импортированы, но ещё не в этом альбоме.</Hint>
+        </>
+      )}
+
       <Text style={styles.label}>Ссылка</Text>
       <TextInput
         value={link}
@@ -97,4 +123,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   buttonRow: {flexDirection: 'row', gap: 10, marginTop: 10},
+  libraryList: {gap: 6},
+  libraryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  libraryTitle: {color: colors.textPrimary, fontSize: typography.body, flex: 1, marginRight: 8},
+  libraryAdd: {color: colors.accent, fontSize: 18, fontWeight: '700'},
 });

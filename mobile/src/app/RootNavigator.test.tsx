@@ -11,6 +11,7 @@ function buildServices() {
   const store = createPlayerStore();
   const playback = {
     addTrack: jest.fn(),
+    addLibraryTrackToAlbum: jest.fn(async () => null),
     restore: jest.fn(async () => {}),
     createAlbum: jest.fn(),
     openAlbum: jest.fn(),

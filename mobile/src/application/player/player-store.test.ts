@@ -449,6 +449,42 @@ describe('createPlayerUseCases', () => {
     expect(port.play).toHaveBeenCalled();
   });
 
+  it('playTrack для трека без альбома кладёт его в просматриваемый альбом и играет', async () => {
+    const store = createPlayerStore();
+    const port = fakePort();
+    store.set({tracks: [track], albums: [album], currentAlbumId: 'album-1'});
+    const storage = fakeStorage({
+      findTrackAlbum: async () => null,
+      loadAlbumTracks: async () => [],
+    });
+    const useCases = createPlayerUseCases({port, store, storage});
+
+    const albumId = await useCases.playTrack('/a.m4a');
+
+    expect(albumId).toBe('album-1');
+    expect(store.getState().queue).toEqual([track]);
+    expect(port.restoreAt).toHaveBeenCalledWith(0, 0);
+    expect(port.play).toHaveBeenCalled();
+  });
+
+  it('addLibraryTrackToAlbum добавляет существующий трек в просматриваемый альбом', async () => {
+    const store = createPlayerStore();
+    store.set({tracks: [track], albums: [album], currentAlbumId: 'album-1'});
+    const port = fakePort();
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({loadAlbumTracks: async () => []}),
+    });
+
+    const albumId = await useCases.addLibraryTrackToAlbum('/a.m4a');
+
+    expect(albumId).toBe('album-1');
+    expect(store.getState().queue).toEqual([track]);
+    expect(store.getState().albumCounts['album-1']).toBe(1);
+    expect(store.getState().status).toBe('Добавлено в «Мой альбом»');
+  });
+
   it('playTrack без альбома отдаёт null и статус', async () => {
     const store = createPlayerStore();
     const useCases = createPlayerUseCases({
@@ -458,7 +494,7 @@ describe('createPlayerUseCases', () => {
     });
 
     await expect(useCases.playTrack('/x')).resolves.toBeNull();
-    expect(store.getState().status).toBe('Трек не найден ни в одном альбоме');
+    expect(store.getState().status).toBe('Файл не найден в библиотеке');
   });
 
   it('seek и previous делегируют в порт', async () => {

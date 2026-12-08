@@ -180,7 +180,47 @@ export function createPlayerUseCases({
     }
   };
 
-  /** Открывает альбом, содержащий трек, и играет с нужного индекса. Возвращает id альбома. */
+  /** Кладёт уже импортированный трек из библиотеки в просматриваемый альбом. */
+  const addLibraryTrackToAlbum = async (path: string): Promise<string | null> => {
+    const track = getState().tracks.find(item => item.path === path);
+    if (!track) {
+      set({status: 'Файл не найден в библиотеке'});
+      return null;
+    }
+    const albumId = getState().currentAlbumId ?? (await ensureDefaultAlbum());
+    let orderedPaths: string[] = [];
+    try {
+      orderedPaths = await storage.loadAlbumTracks(albumId);
+    } catch {
+      orderedPaths = [];
+    }
+    if (orderedPaths.includes(path)) {
+      set({status: 'Этот трек уже в альбоме'});
+      return albumId;
+    }
+    orderedPaths = [...orderedPaths, path];
+    await storage.saveAlbumTracks(albumId, orderedPaths);
+    set({albumCounts: {...getState().albumCounts, [albumId]: orderedPaths.length}});
+    if (albumId === getState().currentAlbumId) {
+      const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
+      set({queue});
+      if (port.available && isPlayingViewedAlbum()) {
+        try {
+          set({player: await port.syncQueue(queue)});
+        } catch {
+          // The placement is persisted in SQLite; native sync is best-effort.
+        }
+      }
+    }
+    const album = getState().albums.find(item => item.id === albumId);
+    set({status: `Добавлено в «${album?.title ?? 'альбом'}»`});
+    return albumId;
+  };
+
+  /**
+   * Играет трек из поиска. Если трек в библиотеке, но ни в одном альбоме, сначала кладёт его в
+   * просматриваемый альбом — иначе его нечем проигрывать (очередь всегда принадлежит альбому).
+   */
   const playTrack = async (path: string): Promise<string | null> => {
     let albumId: string | null = null;
     try {
@@ -189,8 +229,10 @@ export function createPlayerUseCases({
       albumId = null;
     }
     if (!albumId) {
-      set({status: 'Трек не найден ни в одном альбоме'});
-      return null;
+      albumId = await addLibraryTrackToAlbum(path);
+      if (!albumId) {
+        return null;
+      }
     }
     await openAlbum(albumId);
     const index = getState().queue.findIndex(track => track.path === path);
@@ -498,6 +540,7 @@ export function createPlayerUseCases({
 
   return {
     addTrack,
+    addLibraryTrackToAlbum,
     restore,
     createAlbum,
     openAlbum,

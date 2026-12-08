@@ -19,11 +19,14 @@
 ## Данные
 
 - `store.busy`, `store.cookies`;
+- `store.tracks` (библиотека) и `store.queue` (треки текущего альбома) — для секции «Из библиотеки»;
 - локальный `link`;
-- `importer` (use-cases): `resolveLink`, `readClipboard`, `clearCookies`.
+- `importer` (use-cases): `resolveLink`, `readClipboard`, `clearCookies`;
+- `playback.addLibraryTrackToAlbum` — добавить уже импортированный файл.
 
 ## Действия
 
+- «Из библиотеки»: тап по файлу → `playback.addLibraryTrackToAlbum` (в текущий альбом);
 - «Вставить из буфера» → `importer.readClipboard`;
 - «Добавить» → `importer.resolveLink` (TikTok — через capture/download, остальное — yt-dlp);
 - «Получить/Обновить» → маршрут `cookie-browser`;
