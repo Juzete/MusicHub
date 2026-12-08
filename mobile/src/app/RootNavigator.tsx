@@ -1,18 +1,23 @@
 import React, {useEffect} from 'react';
-import {AppState, PermissionsAndroid, Platform} from 'react-native';
+import {AppState, BackHandler, PermissionsAndroid, Platform} from 'react-native';
 import {useAppServices} from './providers';
 import {useNavigation} from '../presentation/navigation/useNavigation';
+import type {AppRoute} from '../presentation/navigation/routes';
+import {HomeScreen} from '../presentation/screens/home/HomeScreen';
 import {AlbumScreen} from '../presentation/screens/album/AlbumScreen';
+import {CreateAlbumSheet} from '../presentation/screens/album/CreateAlbumSheet';
 import {AddTrackSheet} from '../presentation/screens/add-track/AddTrackSheet';
 import {TrackEditorSheet} from '../presentation/screens/track-editor/TrackEditorSheet';
 import {CookieBrowserSheet} from '../presentation/screens/cookie-browser/CookieBrowserSheet';
 
-/** Навигатор: единственное место, где маршруты связываются с экранами. */
+const isBaseScreen = (route: AppRoute) => route.name === 'home' || route.name === 'album';
+
+/** Навигатор: связывает маршруты с экранами; базовый экран + модальные маршруты поверх него. */
 export function RootNavigator() {
-  const {route, navigate, goBack} = useNavigation();
+  const {stack, navigate, goBack} = useNavigation();
   const {playback, importer} = useAppServices();
 
-  // Application bootstrap: restore the album, subscribe to player events, consume a pending share.
+  // Application bootstrap: restore the library/albums, subscribe to player events, consume a share.
   useEffect(() => {
     let active = true;
     const bootstrap = async () => {
@@ -48,6 +53,40 @@ export function RootNavigator() {
     };
   }, [importer]);
 
+  // Hardware back pops the typed stack (album → home, sheet → album); only the root exits the app.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stack.length > 1) {
+        goBack();
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [stack.length, goBack]);
+
+  let baseIndex = 0;
+  for (let i = stack.length - 1; i >= 0; i -= 1) {
+    if (isBaseScreen(stack[i])) {
+      baseIndex = i;
+      break;
+    }
+  }
+  const base = stack[baseIndex];
+  const overlays = stack.slice(baseIndex + 1);
+
+  const openAlbum = async (albumId: string) => {
+    await playback.openAlbum(albumId);
+    await playback.playAlbum();
+    navigate({name: 'album', albumId});
+  };
+
+  const createAlbum = async (title: string, moodTag?: string) => {
+    const albumId = await playback.createAlbum(title, moodTag);
+    goBack();
+    navigate({name: 'album', albumId});
+  };
+
   const openTrack = (index: number) => {
     playback.openTrackEditor(index);
     navigate({name: 'track-editor', index});
@@ -60,14 +99,44 @@ export function RootNavigator() {
 
   return (
     <>
-      <AlbumScreen onAdd={() => navigate({name: 'add-track'})} onOpenTrack={openTrack} />
-      {route.name === 'add-track' && (
-        <AddTrackSheet onClose={goBack} onOpenCookies={() => navigate({name: 'cookie-browser'})} />
+      {base.name === 'home' && (
+        <HomeScreen
+          onOpenAlbum={openAlbum}
+          onCreateAlbum={() => navigate({name: 'create-album'})}
+          onAddTrack={() => navigate({name: 'add-track'})}
+        />
       )}
-      {route.name === 'track-editor' && (
-        <TrackEditorSheet index={route.index} onClose={closeTrack} />
+      {base.name === 'album' && (
+        <AlbumScreen
+          albumId={base.albumId}
+          onBack={goBack}
+          onAdd={() => navigate({name: 'add-track'})}
+          onOpenTrack={openTrack}
+        />
       )}
-      {route.name === 'cookie-browser' && <CookieBrowserSheet onClose={goBack} />}
+
+      {overlays.map((route, index) => {
+        const key = `${route.name}-${index}`;
+        if (route.name === 'create-album') {
+          return <CreateAlbumSheet key={key} onClose={goBack} onCreate={createAlbum} />;
+        }
+        if (route.name === 'add-track') {
+          return (
+            <AddTrackSheet
+              key={key}
+              onClose={goBack}
+              onOpenCookies={() => navigate({name: 'cookie-browser'})}
+            />
+          );
+        }
+        if (route.name === 'track-editor') {
+          return <TrackEditorSheet key={key} index={route.index} onClose={closeTrack} />;
+        }
+        if (route.name === 'cookie-browser') {
+          return <CookieBrowserSheet key={key} onClose={goBack} />;
+        }
+        return null;
+      })}
     </>
   );
 }

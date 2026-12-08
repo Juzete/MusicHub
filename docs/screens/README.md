@@ -17,6 +17,7 @@
 
 | Экран | Файл |
 |---|---|
+| Главная | [home.md](home.md) |
 | Альбом | [album.md](album.md) |
 | Добавить трек | [add-track.md](add-track.md) |
 | Редактор трека | [track-editor.md](track-editor.md) |

@@ -87,6 +87,7 @@ function fakeStorage(overrides: Partial<StoragePort> = {}): StoragePort {
     saveAlbum: async () => {},
     loadAlbumTracks: async () => [],
     saveAlbumTracks: async () => {},
+    loadAlbumCounts: async () => ({}),
     loadCurrentAlbumId: () => null,
     saveCurrentAlbumId: () => {},
     loadIndex: () => 0,

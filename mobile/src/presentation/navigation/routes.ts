@@ -1,9 +1,12 @@
 /**
  * Типизированные маршруты (ARCHITECTURE P5): переходы не вычисляются из строк.
- * Пока маршрутов-модалок четыре; полноэкранные Player/Settings появятся позже.
+ * `home` и `album` — экранные (base) маршруты; `create-album`, `add-track`, `track-editor`,
+ * `cookie-browser` — модальные поверх текущего экрана.
  */
 export type AppRoute =
-  | {name: 'album'}
+  | {name: 'home'}
+  | {name: 'album'; albumId: string}
+  | {name: 'create-album'}
   | {name: 'add-track'}
   | {name: 'track-editor'; index: number}
   | {name: 'cookie-browser'};

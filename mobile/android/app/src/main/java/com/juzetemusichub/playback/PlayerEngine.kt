@@ -113,7 +113,12 @@ object PlayerEngine {
 
   fun setQueue(items: List<TrackItem>) {
     queue.replaceAll(items)
-    if (!queue.isEmpty) prepareCurrent(autoplay = false)
+    if (queue.isEmpty) {
+      // An empty album must not leave the previous track sounding under a fresh queue.
+      stop()
+      return
+    }
+    prepareCurrent(autoplay = false)
     persist()
     notifyChanged()
   }

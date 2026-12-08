@@ -56,13 +56,17 @@ export function createPlayerUseCases({
       ...newAlbum(`album-${Date.now()}`, DEFAULT_ALBUM_TITLE),
       createdAtMs: Date.now(),
     };
-    set({albums: [album], currentAlbumId: album.id});
+    set({albums: [album], albumCounts: {[album.id]: 0}, currentAlbumId: album.id});
     storage.saveCurrentAlbumId(album.id);
     await persistAlbum(album);
     return album.id;
   };
 
+  /** Открывает альбом: резолвит очередь по библиотеке и отдаёт её нативному движку. */
   const openAlbum = async (albumId: string) => {
+    if (albumId === getState().currentAlbumId) {
+      return;
+    }
     storage.saveCurrentAlbumId(albumId);
     let orderedPaths: string[] = [];
     try {
@@ -87,27 +91,34 @@ export function createPlayerUseCases({
     }
   };
 
-  const createAlbum = async (title: string, moodTag?: string) => {
+  const createAlbum = async (title: string, moodTag?: string): Promise<string> => {
     const album: Album = {
       ...newAlbum(`album-${Date.now()}`, title, moodTag),
       createdAtMs: Date.now(),
     };
-    set({albums: [...getState().albums, album]});
+    set({
+      albums: [...getState().albums, album],
+      albumCounts: {...getState().albumCounts, [album.id]: 0},
+    });
     await persistAlbum(album);
     await openAlbum(album.id);
+    return album.id;
   };
 
   const restore = async () => {
     let albums: Album[] = [];
     let tracks: Track[] = [];
+    let albumCounts: Record<string, number> = {};
     try {
       albums = await storage.loadAlbums();
       tracks = await storage.loadTracks();
+      albumCounts = await storage.loadAlbumCounts();
     } catch {
       albums = [];
       tracks = [];
+      albumCounts = {};
     }
-    set({albums, tracks});
+    set({albums, tracks, albumCounts});
     if (albums.length === 0) {
       await openAlbum(await ensureDefaultAlbum());
       return;
@@ -131,6 +142,7 @@ export function createPlayerUseCases({
     }
     orderedPaths = [...orderedPaths, track.path];
     await storage.saveAlbumTracks(albumId, orderedPaths);
+    set({albumCounts: {...getState().albumCounts, [albumId]: orderedPaths.length}});
 
     const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
     set({queue});
@@ -190,7 +202,12 @@ export function createPlayerUseCases({
       return;
     }
     const nextQueue = queue.filter((_, i) => i !== index);
-    set({queue: nextQueue, editIndex: null, status: 'Трек удалён из альбома'});
+    set({
+      queue: nextQueue,
+      albumCounts: {...getState().albumCounts, [currentAlbumId]: nextQueue.length},
+      editIndex: null,
+      status: 'Трек удалён из альбома',
+    });
     await storage.saveAlbumTracks(
       currentAlbumId,
       nextQueue.map(track => track.path),

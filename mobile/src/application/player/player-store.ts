@@ -16,6 +16,7 @@ export type PlayerStoreState = {
   status: string;
   tracks: Track[];
   albums: Album[];
+  albumCounts: Record<string, number>;
   currentAlbumId: string | null;
   queue: Track[];
   player: PlayerState | null;
@@ -37,6 +38,7 @@ export function createPlayerStore(): PlayerStore {
     status: '',
     tracks: [],
     albums: [],
+    albumCounts: {},
     currentAlbumId: null,
     queue: [],
     player: null,

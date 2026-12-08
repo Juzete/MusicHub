@@ -16,6 +16,7 @@ export interface StoragePort {
   saveAlbum(album: Album): Promise<void>;
   loadAlbumTracks(albumId: string): Promise<string[]>;
   saveAlbumTracks(albumId: string, orderedPaths: string[]): Promise<void>;
+  loadAlbumCounts(): Promise<Record<string, number>>;
 
   // Текущий альбом и позиция воспроизведения per-album.
   loadCurrentAlbumId(): string | null;

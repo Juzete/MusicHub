@@ -1,10 +1,12 @@
 import React from 'react';
 import {screen} from '@testing-library/react-native';
-import type {Track} from '../../../domain/album/types';
+import type {Album, Track} from '../../../domain/album/types';
 import type {PlayerStoreState} from '../../../application/player/player-store';
 import {renderWithServices} from '../../test-utils/renderWithServices';
 import {createTestServices} from '../../test-utils/services';
 import {AlbumScreen} from './AlbumScreen';
+
+const album: Album = {id: 'album-1', title: 'Мой альбом', moodTag: 'фокус'};
 
 const track1: Track = {
   path: '/a.m4a',
@@ -22,13 +24,23 @@ const track2: Track = {...track1, path: '/b.m4a', title: 'Title 2'};
 
 async function renderScreen(state?: Partial<PlayerStoreState>) {
   const {store, services} = createTestServices();
+  store.set({albums: [album]});
   if (state) {
     store.set(state);
   }
-  await renderWithServices(<AlbumScreen onAdd={() => {}} onOpenTrack={() => {}} />, services);
+  await renderWithServices(
+    <AlbumScreen albumId="album-1" onBack={() => {}} onAdd={() => {}} onOpenTrack={() => {}} />,
+    services,
+  );
 }
 
 describe('AlbumScreen', () => {
+  it('показывает название альбома', async () => {
+    await renderScreen();
+
+    expect(screen.getByText('Мой альбом')).toBeTruthy();
+  });
+
   it('пустой альбом показывает подсказку', async () => {
     await renderScreen();
 

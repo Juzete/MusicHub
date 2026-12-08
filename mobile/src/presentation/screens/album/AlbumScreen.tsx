@@ -7,20 +7,39 @@ import {Screen} from '../../components/Screen';
 import {StatusText} from '../../components/StatusText';
 import {PlayerBar} from '../player/PlayerBar';
 
+/** Деталь альбома: треки открытого альбома, запуск/правка. */
 export function AlbumScreen({
+  albumId,
+  onBack,
   onAdd,
   onOpenTrack,
 }: {
+  albumId: string;
+  onBack: () => void;
   onAdd: () => void;
   onOpenTrack: (index: number) => void;
 }) {
-  const {queue, player, status} = useAppState();
+  const {queue, player, status, albums} = useAppState();
+  const album = albums.find(item => item.id === albumId);
 
   return (
     <Screen>
       <View style={styles.header}>
-        <Text style={styles.appTitle}>Juzete MusicHub</Text>
-        <StatusText status={status} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Назад"
+          onPress={onBack}
+          style={styles.backButton}
+        >
+          <Text style={styles.back}>‹</Text>
+        </Pressable>
+        <View style={styles.headerText}>
+          <Text style={styles.title} numberOfLines={1}>
+            {album?.title ?? 'Альбом'}
+          </Text>
+          {album?.moodTag ? <Text style={styles.mood}>{album.moodTag}</Text> : null}
+          <StatusText status={status} />
+        </View>
       </View>
 
       <FlatList
@@ -63,8 +82,12 @@ export function AlbumScreen({
 }
 
 const styles = StyleSheet.create({
-  header: {paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8},
-  appTitle: {color: colors.textPrimary, fontSize: typography.title, fontWeight: '700'},
+  header: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8},
+  backButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
+  back: {color: colors.textPrimary, fontSize: 30, lineHeight: 34},
+  headerText: {flex: 1, paddingRight: 12},
+  title: {color: colors.textPrimary, fontSize: typography.heading, fontWeight: '700'},
+  mood: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
   list: {paddingHorizontal: 12, paddingBottom: 12},
   emptyList: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32},
   row: {
@@ -85,10 +108,6 @@ const styles = StyleSheet.create({
   rowIndexCurrent: {color: colors.accent},
   rowBody: {flex: 1},
   rowTitle: {color: colors.textPrimary, fontSize: typography.body},
-  rowMeta: {
-    color: colors.textSecondary,
-    fontSize: typography.tiny,
-    marginTop: 2,
-  },
+  rowMeta: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
   muted: {color: colors.textSecondary, fontSize: typography.label, textAlign: 'center'},
 });

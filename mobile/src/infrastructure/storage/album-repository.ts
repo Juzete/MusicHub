@@ -222,6 +222,18 @@ export function createAlbumRepository(db: AlbumDatabase, kv: KeyValueStore): Sto
       await db.executeBatch(commands);
     },
 
+    async loadAlbumCounts() {
+      await ensureSchema();
+      const result = await db.execute(
+        'SELECT album_id, COUNT(*) AS tracks FROM album_tracks GROUP BY album_id',
+      );
+      const counts: Record<string, number> = {};
+      result.rows.forEach(row => {
+        counts[String(row.album_id)] = Number(row.tracks);
+      });
+      return counts;
+    },
+
     loadCurrentAlbumId: () => kv.getString('currentAlbumId') ?? null,
     saveCurrentAlbumId: albumId => kv.set('currentAlbumId', albumId),
     loadIndex: albumId => kv.getNumber(indexKey(albumId)) ?? 0,
