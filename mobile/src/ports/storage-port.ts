@@ -1,16 +1,27 @@
-import type {Track} from '../domain/album/types';
+import type {Album, Track} from '../domain/album/types';
 
 /**
- * Порт хранилища альбома и быстрых ключей (ARCHITECTURE §8).
+ * Порт хранилища библиотеки и альбомов (ARCHITECTURE §8, ADR-0009).
  *
- * Альбом — SQLite (op-sqlite), позиция/индекс — MMKV. Домен и UI не знают о конкретной реализации;
- * composition root подставляет репозиторий.
+ * Треки и альбомы — SQLite (op-sqlite); позиция/индекс/текущий альбом — MMKV, по одному ключу на
+ * альбом. Домен и UI не знают о реализации; composition root подставляет репозиторий.
  */
 export interface StoragePort {
-  loadAlbum(): Promise<Track[]>;
-  saveAlbum(tracks: Track[]): Promise<void>;
-  loadIndex(): number;
-  saveIndex(index: number): void;
-  loadPosition(): number;
-  savePosition(positionMs: number): void;
+  // Библиотека треков — глобальные сущности.
+  loadTracks(): Promise<Track[]>;
+  saveTracks(tracks: Track[]): Promise<void>;
+
+  // Альбомы и их упорядоченные ссылки на треки.
+  loadAlbums(): Promise<Album[]>;
+  saveAlbum(album: Album): Promise<void>;
+  loadAlbumTracks(albumId: string): Promise<string[]>;
+  saveAlbumTracks(albumId: string, orderedPaths: string[]): Promise<void>;
+
+  // Текущий альбом и позиция воспроизведения per-album.
+  loadCurrentAlbumId(): string | null;
+  saveCurrentAlbumId(albumId: string): void;
+  loadIndex(albumId: string): number;
+  saveIndex(albumId: string, index: number): void;
+  loadPosition(albumId: string): number;
+  savePosition(albumId: string, positionMs: number): void;
 }

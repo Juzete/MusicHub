@@ -31,9 +31,9 @@ const BANDS: {key: 'low' | 'mid' | 'high'; label: string}[] = [
 ];
 
 export function TrackEditorSheet({index, onClose}: {index: number; onClose: () => void}) {
-  const {album, eq, trim} = useAppState();
+  const {queue, eq, trim} = useAppState();
   const {playback} = useAppServices();
-  const track = album[index];
+  const track = queue[index];
 
   const remove = async () => {
     await playback.removeTrack(index);

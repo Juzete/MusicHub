@@ -41,7 +41,7 @@ const eqUnavailable: EqState = {
 describe('TrackEditorSheet', () => {
   it('показывает заголовок трека', async () => {
     const {store, services} = createTestServices();
-    store.set({album: [track], editIndex: 0, trim, eq: eqUnavailable});
+    store.set({queue: [track], editIndex: 0, trim, eq: eqUnavailable});
 
     await renderWithServices(<TrackEditorSheet index={0} onClose={() => {}} />, services);
 
@@ -50,7 +50,7 @@ describe('TrackEditorSheet', () => {
 
   it('при недоступном эквалайзере показывает предупреждение', async () => {
     const {store, services} = createTestServices();
-    store.set({album: [track], editIndex: 0, trim, eq: eqUnavailable});
+    store.set({queue: [track], editIndex: 0, trim, eq: eqUnavailable});
 
     await renderWithServices(<TrackEditorSheet index={0} onClose={() => {}} />, services);
 
@@ -59,7 +59,7 @@ describe('TrackEditorSheet', () => {
 
   it('показывает загрузку, пока трим не получен', async () => {
     const {store, services} = createTestServices();
-    store.set({album: [track], editIndex: 0, trim: null});
+    store.set({queue: [track], editIndex: 0, trim: null});
 
     await renderWithServices(<TrackEditorSheet index={0} onClose={() => {}} />, services);
 

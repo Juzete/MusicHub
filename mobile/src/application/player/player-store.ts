@@ -1,4 +1,4 @@
-import type {Track} from '../../domain/album/types';
+import type {Album, Track} from '../../domain/album/types';
 import type {CookieState} from '../../ports/import-port';
 import type {EqState, PlayerState, TrimState} from '../../ports/player-port';
 
@@ -6,15 +6,18 @@ import type {EqState, PlayerState, TrimState} from '../../ports/player-port';
  * Хранилище состояния приложения — единственный владелец доменных данных (ARCHITECTURE P1).
  * UI читает его через `useSyncExternalStore`, действия меняют через `set`.
  *
- * Пока живёт без внешней библиотеки: контракт намеренно минимальный, чтобы позже заменить
- * реализацию (zustand/redux) без изменения вызывающего кода.
+ * `tracks` — библиотека треков; `albums` — альбомы; `queue` — упорядоченные треки открытого альбома
+ * (проекция нативной очереди). Пока живёт без внешней библиотеки: контракт намеренно минимальный.
  */
 
 export const EMPTY_COOKIES: CookieState = {present: false, cookies: 0, hasTiktok: false};
 
 export type PlayerStoreState = {
   status: string;
-  album: Track[];
+  tracks: Track[];
+  albums: Album[];
+  currentAlbumId: string | null;
+  queue: Track[];
   player: PlayerState | null;
   busy: boolean;
   cookies: CookieState;
@@ -32,7 +35,10 @@ export type PlayerStore = {
 export function createPlayerStore(): PlayerStore {
   let state: PlayerStoreState = {
     status: '',
-    album: [],
+    tracks: [],
+    albums: [],
+    currentAlbumId: null,
+    queue: [],
     player: null,
     busy: false,
     cookies: EMPTY_COOKIES,

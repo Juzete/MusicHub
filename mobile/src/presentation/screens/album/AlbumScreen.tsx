@@ -14,7 +14,7 @@ export function AlbumScreen({
   onAdd: () => void;
   onOpenTrack: (index: number) => void;
 }) {
-  const {album, player, status} = useAppState();
+  const {queue, player, status} = useAppState();
 
   return (
     <Screen>
@@ -24,9 +24,9 @@ export function AlbumScreen({
       </View>
 
       <FlatList
-        data={album}
+        data={queue}
         keyExtractor={(item, index) => `${item.path}-${index}`}
-        contentContainerStyle={album.length === 0 ? styles.emptyList : styles.list}
+        contentContainerStyle={queue.length === 0 ? styles.emptyList : styles.list}
         ListEmptyComponent={
           <Text style={styles.muted}>
             Альбом пуст. Добавь трек кнопкой «+» — ссылкой, файлом через «Поделиться» или cookies.

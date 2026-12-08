@@ -11,6 +11,8 @@ import type {AppServices} from '../../app/providers';
 const playback: PlaybackUseCases = {
   addTrack: async () => {},
   restore: async () => {},
+  createAlbum: async () => {},
+  openAlbum: async () => {},
   playAlbum: async () => {},
   toggle: async () => {},
   next: async () => {},

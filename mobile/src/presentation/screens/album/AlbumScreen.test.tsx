@@ -36,7 +36,7 @@ describe('AlbumScreen', () => {
   });
 
   it('альбом с треками показывает названия', async () => {
-    await renderScreen({album: [track1, track2]});
+    await renderScreen({queue: [track1, track2]});
 
     expect(screen.getByText('Title 1')).toBeTruthy();
     expect(screen.getByText('Title 2')).toBeTruthy();

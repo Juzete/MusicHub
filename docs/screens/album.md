@@ -18,16 +18,19 @@
 
 ## Данные
 
-- `store.album: Track[]` — проекция нативного движка; источник истины для долговременного хранения —
-  SQLite (`StoragePort`).
+- `store.tracks: Track[]` — библиотека (глобальные треки); `store.albums: Album[]`; `store.queue` —
+  упорядоченные треки открытого альбома (проекция нативного движка).
+- Источник истины для долговременного хранения — SQLite (`StoragePort`, [ADR-0009](../decisions/0009-library-and-albums.md)):
+  `tracks`, `albums`, `album_tracks`; позиция — MMKV по альбому.
 - `store.player` — состояние из `PlayerStateChanged` (индекс, play/pause, позиция).
 - `store.status` — сообщение последнего действия.
 
 ## Действия
 
-- «+» → маршрут `add-track`;
+- «+» → маршрут `add-track` (добавляет трек в открытый альбом);
 - нажатие на трек → маршрут `track-editor` с индексом;
-- play/pause, next, playAlbum — через `PlayerBar`.
+- play/pause, next, playAlbum — через `PlayerBar`;
+- «Удалить трек» в редакторе убирает из текущего альбома (семантика плейлиста), не из библиотеки.
 
 ## Продуктовые отличия
 

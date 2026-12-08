@@ -1,4 +1,4 @@
-import type {Track} from '../../domain/album/types';
+import type {Album, Track} from '../../domain/album/types';
 import {
   createAlbumRepository,
   type AlbumDatabase,
@@ -16,6 +16,8 @@ const track: Track = {
   eqHigh: 0,
   trimStartMs: 0,
   trimEndMs: 0,
+  source: 'video',
+  createdAtMs: 42,
 };
 
 function fakeDb(rows: Array<Record<string, SqlValue>> = []) {
@@ -35,9 +37,12 @@ function fakeDb(rows: Array<Record<string, SqlValue>> = []) {
 }
 
 function fakeKv() {
-  const values = new Map<string, number>();
+  const values = new Map<string, number | string>();
   const kv: KeyValueStore = {
-    getNumber: key => values.get(key),
+    getNumber: key =>
+      typeof values.get(key) === 'number' ? (values.get(key) as number) : undefined,
+    getString: key =>
+      typeof values.get(key) === 'string' ? (values.get(key) as string) : undefined,
     set: (key, value) => {
       values.set(key, value);
     },
@@ -46,10 +51,9 @@ function fakeKv() {
 }
 
 describe('createAlbumRepository', () => {
-  it('loadAlbum maps sqlite rows to tracks', async () => {
+  it('loadTracks maps sqlite rows to library tracks', async () => {
     const {db} = fakeDb([
       {
-        position: 0,
         path: '/a.m4a',
         title: 'A',
         duration_ms: 15000,
@@ -59,11 +63,15 @@ describe('createAlbumRepository', () => {
         eq_high: 1,
         trim_start_ms: 1000,
         trim_end_ms: 9000,
+        cover_path: null,
+        cover_color: null,
+        source: 'video',
+        created_at_ms: 42,
       },
     ]);
     const repository = createAlbumRepository(db, fakeKv().kv);
 
-    await expect(repository.loadAlbum()).resolves.toEqual([
+    await expect(repository.loadTracks()).resolves.toEqual([
       {
         path: '/a.m4a',
         title: 'A',
@@ -74,42 +82,103 @@ describe('createAlbumRepository', () => {
         eqHigh: 1,
         trimStartMs: 1000,
         trimEndMs: 9000,
+        source: 'video',
+        createdAtMs: 42,
       },
     ]);
   });
 
-  it('saveAlbum replaces the whole table in one batch', async () => {
+  it('saveTracks replaces the whole library in one batch', async () => {
     const {db, batches} = fakeDb();
     const repository = createAlbumRepository(db, fakeKv().kv);
 
-    await repository.saveAlbum([track]);
+    await repository.saveTracks([track]);
 
     const commands = batches[0];
     expect(commands[0]).toEqual(['DELETE FROM tracks']);
     expect(commands).toHaveLength(2);
     expect(commands[1]).toEqual([
-      expect.stringContaining('INSERT INTO tracks'),
-      [0, '/a.m4a', 'A', 15000, 'flat', 0, 0, 0, 0, 0],
+      expect.stringContaining('INSERT OR REPLACE INTO tracks'),
+      ['/a.m4a', 'A', 15000, 'flat', 0, 0, 0, 0, 0, null, null, 'video', 42],
     ]);
   });
 
-  it('index and position live in the key-value store', () => {
+  it('loadAlbums maps sqlite rows to albums', async () => {
+    const {db} = fakeDb([
+      {
+        id: 'album-1',
+        title: 'Мой альбом',
+        mood_tag: null,
+        cover_path: null,
+        cover_color: null,
+        created_at_ms: 7,
+      },
+    ]);
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await expect(repository.loadAlbums()).resolves.toEqual([
+      {id: 'album-1', title: 'Мой альбом', createdAtMs: 7},
+    ]);
+  });
+
+  it('saveAlbum upserts album metadata', async () => {
+    const {db, executed} = fakeDb();
+    const repository = createAlbumRepository(db, fakeKv().kv);
+    const album: Album = {id: 'album-1', title: 'Драйв', moodTag: 'бодро', createdAtMs: 7};
+
+    await repository.saveAlbum(album);
+
+    const upsert = executed.find(entry => entry.sql.includes('INSERT OR REPLACE INTO albums'));
+    expect(upsert).toBeDefined();
+    expect(upsert?.params).toEqual(['album-1', 'Драйв', 'бодро', null, null, 7]);
+  });
+
+  it('loadAlbumTracks returns ordered paths', async () => {
+    const {db} = fakeDb([{track_path: '/a.m4a'}, {track_path: '/b.m4a'}]);
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await expect(repository.loadAlbumTracks('album-1')).resolves.toEqual(['/a.m4a', '/b.m4a']);
+  });
+
+  it('saveAlbumTracks replaces membership with positions', async () => {
+    const {db, batches} = fakeDb();
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await repository.saveAlbumTracks('album-1', ['/a.m4a', '/b.m4a']);
+
+    const commands = batches[0];
+    expect(commands[0]).toEqual(['DELETE FROM album_tracks WHERE album_id = ?', ['album-1']]);
+    expect(commands[1]).toEqual([
+      'INSERT INTO album_tracks (album_id, track_path, position) VALUES (?, ?, ?)',
+      ['album-1', '/a.m4a', 0],
+    ]);
+    expect(commands[2]).toEqual([
+      'INSERT INTO album_tracks (album_id, track_path, position) VALUES (?, ?, ?)',
+      ['album-1', '/b.m4a', 1],
+    ]);
+  });
+
+  it('index/position/current album live in the key-value store, keyed by album', () => {
     const {kv, values} = fakeKv();
     const repository = createAlbumRepository(fakeDb().db, kv);
 
-    repository.saveIndex(2);
-    repository.savePosition(4880);
+    repository.saveIndex('album-1', 2);
+    repository.savePosition('album-1', 4880);
+    repository.saveCurrentAlbumId('album-1');
 
-    expect(repository.loadIndex()).toBe(2);
-    expect(repository.loadPosition()).toBe(4880);
-    expect(values.get('index')).toBe(2);
-    expect(values.get('position')).toBe(4880);
+    expect(repository.loadIndex('album-1')).toBe(2);
+    expect(repository.loadPosition('album-1')).toBe(4880);
+    expect(repository.loadCurrentAlbumId()).toBe('album-1');
+    expect(values.get('index:album-1')).toBe(2);
+    expect(values.get('position:album-1')).toBe(4880);
+    expect(values.get('currentAlbumId')).toBe('album-1');
   });
 
   it('missing keys fall back to zero', () => {
     const repository = createAlbumRepository(fakeDb().db, fakeKv().kv);
 
-    expect(repository.loadIndex()).toBe(0);
-    expect(repository.loadPosition()).toBe(0);
+    expect(repository.loadIndex('x')).toBe(0);
+    expect(repository.loadPosition('x')).toBe(0);
+    expect(repository.loadCurrentAlbumId()).toBeNull();
   });
 });

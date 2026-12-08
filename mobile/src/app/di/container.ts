@@ -14,8 +14,13 @@ import type {AppServices} from '../providers';
 
 export const playerStore = createPlayerStore();
 
-/** Album metadata — SQLite (op-sqlite); index/position — MMKV (ARCHITECTURE §8). */
-const storage = createAlbumRepository(open({name: 'musichub.db'}), createMMKV({id: 'musichub'}));
+/** Album metadata — SQLite (op-sqlite); index/position — MMKV (ARCHITECTURE §8).
+ *  Clean start (ADR-0009): a fresh database/MMKV namespace, so an in-place upgrade from the old
+ *  flat-schema version cannot read or write with mismatched columns. */
+const storage = createAlbumRepository(
+  open({name: 'musichub-v2.db'}),
+  createMMKV({id: 'musichub-v2'}),
+);
 
 export const playback = createPlayerUseCases({
   port: playerPort,

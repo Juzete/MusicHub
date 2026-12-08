@@ -317,19 +317,21 @@ UI показывает `message`, логирует `code`; строки «Ош�
 - быстрые ключевые значения (позиция, громкость, пресет) — **MMKV**;
 - аудиофайлы — файловая песочница (как сейчас), ссылки на них — в БД.
 
-### 8.1. Реализовано (Фаза 7)
+### 8.1. Реализовано
 
-- `infrastructure/storage/album-repository.ts` реализует `StoragePort`: таблица `tracks` в
-  `musichub.db` (поля `position/path/title/duration_ms/eq_*/trim_*`), быстрые ключи `index` и
-  `position` в MMKV.
+- `infrastructure/storage/album-repository.ts` реализует `StoragePort`
+  ([ADR-0009](decisions/0009-library-and-albums.md)): таблицы `tracks` (библиотека), `albums`,
+  `album_tracks` (упорядоченное членство) в `musichub-v2.db` (чистый старт, старый `musichub.db` не
+  открывается); быстрые ключи `index:<albumId>`, `position:<albumId>`, `currentAlbumId` в MMKV.
 - База и MMKV внедряются в репозиторий (`AlbumDatabase`, `KeyValueStore`), поэтому он тестируется
   фейками без нативных зависимостей.
-- Bootstrap: сначала SQLite; если альбом пуст — однократная миграция из нативного `Player.restore()`.
-  Дальше `Player.restoreAt(index, position)` выбирает сохранённую позицию.
+- Bootstrap: `loadAlbums` + `loadTracks`; если альбомов нет — создаётся дефолтный «Мой альбом» (чистый
+  старт, старые данные не мигрируют); затем `openAlbum(currentAlbumId)` резолвит очередь через
+  `domain/album/queue.ts` и вызывает `setQueue` + `restoreAt(index, position)`.
 - Позиция читается из MMKV **до** `Player.setQueue`: событие `setQueue` приходит с позицией 0 и
   подписка `attach` иначе сохранила бы её поверх реального значения.
 - Нативный `PlayerStateStore` остаётся интерфейсом и страховкой foreground-сервиса; основным
-  источником истины для альбома стал JS-репозиторий.
+  источником истины для библиотеки/альбомов стал JS-репозиторий.
 
 ---
 

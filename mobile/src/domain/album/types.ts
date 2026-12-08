@@ -1,11 +1,9 @@
 /**
- * Доменная модель трека.
+ * Доменная модель трека и альбома (ADR-0009).
  *
- * Фаза 0: точная копия текущего поведения `mobile/App.tsx` (тип `AlbumTrack` и фабрика
- * `newTrack`). Фаза 1 подключит модуль в `App.tsx` вместо инлайн-версии — до этого код
- * в `App.tsx` не меняется.
- *
- * Источник ожидаемых значений: `mobile/App.tsx:138-148`.
+ * Библиотека треков + альбомы-плейлисты: трек — глобальная сущность, альбом ссылается на треки по
+ * `path`. Играющий натив получает только playback-поля; `coverPath`/`coverColor`/`source`/
+ * `createdAtMs` живут на JS-стороне и не пересекают мост JS↔Kotlin.
  */
 
 export type Track = {
@@ -18,6 +16,19 @@ export type Track = {
   eqHigh: number;
   trimStartMs?: number;
   trimEndMs?: number;
+  coverPath?: string;
+  coverColor?: string;
+  source?: 'audio-file' | 'video';
+  createdAtMs?: number;
+};
+
+export type Album = {
+  id: string;
+  title: string;
+  moodTag?: string;
+  coverPath?: string;
+  coverColor?: string;
+  createdAtMs?: number;
 };
 
 export const newTrack = (path: string, title: string, durationMs: number): Track => ({
@@ -30,4 +41,10 @@ export const newTrack = (path: string, title: string, durationMs: number): Track
   eqHigh: 0,
   trimStartMs: 0,
   trimEndMs: 0,
+});
+
+export const newAlbum = (id: string, title: string, moodTag?: string): Album => ({
+  id,
+  title,
+  moodTag,
 });
