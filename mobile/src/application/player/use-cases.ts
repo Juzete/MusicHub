@@ -235,6 +235,28 @@ export function createPlayerUseCases({
     }
   };
 
+  const previous = async () => {
+    if (!port.available) {
+      return;
+    }
+    try {
+      set({player: await port.previous()});
+    } catch (error) {
+      set({status: `Ошибка плеера: ${toAppError(error).message}`});
+    }
+  };
+
+  const seek = async (positionMs: number) => {
+    if (!port.available) {
+      return;
+    }
+    try {
+      set({player: await port.seek(positionMs)});
+    } catch (error) {
+      set({status: `Не перемоталось: ${toAppError(error).message}`});
+    }
+  };
+
   const removeTrack = async (index: number) => {
     const {queue, currentAlbumId} = getState();
     if (currentAlbumId === null) {
@@ -380,6 +402,8 @@ export function createPlayerUseCases({
     playAlbum,
     toggle,
     next,
+    previous,
+    seek,
     removeTrack,
     moveTrack,
     openTrackEditor,

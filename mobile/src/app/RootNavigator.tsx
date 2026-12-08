@@ -6,13 +6,17 @@ import type {AppRoute} from '../presentation/navigation/routes';
 import {HomeScreen} from '../presentation/screens/home/HomeScreen';
 import {SearchScreen} from '../presentation/screens/search/SearchScreen';
 import {AlbumScreen} from '../presentation/screens/album/AlbumScreen';
+import {PlayerScreen} from '../presentation/screens/player/PlayerScreen';
 import {CreateAlbumSheet} from '../presentation/screens/album/CreateAlbumSheet';
 import {AddTrackSheet} from '../presentation/screens/add-track/AddTrackSheet';
 import {TrackEditorSheet} from '../presentation/screens/track-editor/TrackEditorSheet';
 import {CookieBrowserSheet} from '../presentation/screens/cookie-browser/CookieBrowserSheet';
 
 const isBaseScreen = (route: AppRoute) =>
-  route.name === 'home' || route.name === 'album' || route.name === 'search';
+  route.name === 'home' ||
+  route.name === 'album' ||
+  route.name === 'search' ||
+  route.name === 'player';
 
 /** Навигатор: связывает маршруты с экранами; базовый экран + модальные маршруты поверх него. */
 export function RootNavigator() {
@@ -114,17 +118,20 @@ export function RootNavigator() {
           onCreateAlbum={() => navigate({name: 'create-album'})}
           onAddTrack={() => navigate({name: 'add-track'})}
           onSearch={() => navigate({name: 'search'})}
+          onOpenPlayer={() => navigate({name: 'player'})}
         />
       )}
       {base.name === 'search' && (
         <SearchScreen onBack={goBack} onOpenAlbum={openAlbum} onPlayTrack={playTrackFromSearch} />
       )}
+      {base.name === 'player' && <PlayerScreen onClose={goBack} />}
       {base.name === 'album' && (
         <AlbumScreen
           albumId={base.albumId}
           onBack={goBack}
           onAdd={() => navigate({name: 'add-track'})}
           onSearch={() => navigate({name: 'search'})}
+          onOpenPlayer={() => navigate({name: 'player'})}
           onOpenTrack={openTrack}
         />
       )}

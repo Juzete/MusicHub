@@ -20,6 +20,7 @@ async function renderScreen(state?: Partial<PlayerStoreState>) {
       onCreateAlbum={() => {}}
       onAddTrack={() => {}}
       onSearch={() => {}}
+      onOpenPlayer={() => {}}
     />,
     services,
   );

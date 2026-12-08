@@ -7,6 +7,7 @@ export type AppRoute =
   | {name: 'home'}
   | {name: 'search'}
   | {name: 'album'; albumId: string}
+  | {name: 'player'}
   | {name: 'create-album'}
   | {name: 'add-track'}
   | {name: 'track-editor'; index: number}

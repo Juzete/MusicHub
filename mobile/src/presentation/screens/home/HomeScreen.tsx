@@ -14,11 +14,13 @@ export function HomeScreen({
   onCreateAlbum,
   onAddTrack,
   onSearch,
+  onOpenPlayer,
 }: {
   onOpenAlbum: (albumId: string) => void;
   onCreateAlbum: () => void;
   onAddTrack: () => void;
   onSearch: () => void;
+  onOpenPlayer: () => void;
 }) {
   const {albums, albumCounts, status} = useAppState();
 
@@ -72,7 +74,7 @@ export function HomeScreen({
         )}
       />
 
-      <PlayerBar onAdd={onAddTrack} />
+      <PlayerBar onAdd={onAddTrack} onOpen={onOpenPlayer} />
     </Screen>
   );
 }

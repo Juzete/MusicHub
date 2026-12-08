@@ -17,12 +17,14 @@ export function AlbumScreen({
   onBack,
   onAdd,
   onSearch,
+  onOpenPlayer,
   onOpenTrack,
 }: {
   albumId: string;
   onBack: () => void;
   onAdd: () => void;
   onSearch: () => void;
+  onOpenPlayer: () => void;
   onOpenTrack: (index: number) => void;
 }) {
   const {queue, player, status, albums} = useAppState();
@@ -86,7 +88,7 @@ export function AlbumScreen({
         )}
       />
 
-      <PlayerBar onAdd={onAdd} />
+      <PlayerBar onAdd={onAdd} onOpen={onOpenPlayer} />
     </Screen>
   );
 }

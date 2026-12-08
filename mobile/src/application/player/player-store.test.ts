@@ -63,6 +63,8 @@ function fakePort(overrides: Partial<PlayerPort> = {}): PlayerPort {
     play: jest.fn(async () => playerState),
     pause: jest.fn(async () => playerState),
     next: jest.fn(async () => playerState),
+    previous: jest.fn(async () => playerState),
+    seek: jest.fn(async (_positionMs: number) => playerState),
     move: jest.fn(async () => playerState),
     getState: jest.fn(async () => playerState),
     getEq: jest.fn(async () => eq),
@@ -349,6 +351,18 @@ describe('createPlayerUseCases', () => {
 
     await expect(useCases.playTrack('/x')).resolves.toBeNull();
     expect(store.getState().status).toBe('Трек не найден ни в одном альбоме');
+  });
+
+  it('seek и previous делегируют в порт', async () => {
+    const store = createPlayerStore();
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.seek(5000);
+    expect(port.seek).toHaveBeenCalledWith(5000);
+
+    await useCases.previous();
+    expect(port.previous).toHaveBeenCalled();
   });
 
   it('attach подписывается на порт и сохраняет позицию по текущему альбому', () => {

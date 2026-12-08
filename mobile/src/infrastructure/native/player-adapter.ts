@@ -21,6 +21,8 @@ export type PlayerNative = {
   play(): Promise<PlayerState>;
   pause(): Promise<PlayerState>;
   next(): Promise<PlayerState>;
+  previous(): Promise<PlayerState>;
+  seek(positionMs: number): Promise<PlayerState>;
   move(from: number, to: number): Promise<PlayerState>;
   getState(): Promise<PlayerState>;
   getEq(index: number): Promise<EqState>;
@@ -66,6 +68,8 @@ export function createPlayerAdapter(
     play: () => call(module => module.play()).then(decodePlayerState),
     pause: () => call(module => module.pause()).then(decodePlayerState),
     next: () => call(module => module.next()).then(decodePlayerState),
+    previous: () => call(module => module.previous()).then(decodePlayerState),
+    seek: positionMs => call(module => module.seek(positionMs)).then(decodePlayerState),
     move: (from, to) => call(module => module.move(from, to)).then(decodePlayerState),
     getState: () =>
       native ? call(module => module.getState()).then(decodePlayerState) : Promise.resolve(null),

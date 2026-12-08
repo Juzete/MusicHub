@@ -34,6 +34,7 @@ async function renderScreen(state?: Partial<PlayerStoreState>) {
       onBack={() => {}}
       onAdd={() => {}}
       onSearch={() => {}}
+      onOpenPlayer={() => {}}
       onOpenTrack={() => {}}
     />,
     services,

@@ -5,13 +5,13 @@ import {colors, typography} from '../../../app/theme/tokens';
 import {useAppServices, useAppState} from '../../../app/providers';
 import {RoundButton} from '../../components/RoundButton';
 
-export function PlayerBar({onAdd}: {onAdd: () => void}) {
+export function PlayerBar({onAdd, onOpen}: {onAdd: () => void; onOpen: () => void}) {
   const {player} = useAppState();
   const {playback} = useAppServices();
 
   return (
     <View style={styles.bar}>
-      <Pressable style={styles.nowPlaying} onPress={() => playback.playAlbum()}>
+      <Pressable style={styles.nowPlaying} onPress={onOpen}>
         <Text style={styles.title} numberOfLines={1}>
           {player?.title || 'Альбом не запущен'}
         </Text>

@@ -167,6 +167,13 @@ class PlayerModule(reactContext: ReactApplicationContext) :
     PlayerEngine.stateMap()
   }
 
+  /** Seeks inside the current track's playback window (trim-aware). */
+  @ReactMethod
+  fun seek(positionMs: Int, promise: Promise) = guards(promise) {
+    PlayerEngine.seek(positionMs)
+    PlayerEngine.stateMap()
+  }
+
   @ReactMethod
   fun removeTrack(index: Int, promise: Promise) {
     try {

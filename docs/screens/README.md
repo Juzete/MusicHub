@@ -23,4 +23,4 @@
 | Добавить трек | [add-track.md](add-track.md) |
 | Редактор трека | [track-editor.md](track-editor.md) |
 | Браузер cookies | [cookie-browser.md](cookie-browser.md) |
-| Плеер-бар | [player.md](player.md) |
+| Плеер | [player.md](player.md) |

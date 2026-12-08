@@ -52,6 +52,8 @@ export interface PlayerPort {
   play(): Promise<PlayerState>;
   pause(): Promise<PlayerState>;
   next(): Promise<PlayerState>;
+  previous(): Promise<PlayerState>;
+  seek(positionMs: number): Promise<PlayerState>;
   move(from: number, to: number): Promise<PlayerState>;
   /** `null`, если нативного модуля нет. */
   getState(): Promise<PlayerState | null>;

@@ -38,6 +38,8 @@ function fakeNative(): PlayerNative {
     play: jest.fn().mockResolvedValue(state),
     pause: jest.fn().mockResolvedValue(state),
     next: jest.fn().mockResolvedValue(state),
+    previous: jest.fn().mockResolvedValue(state),
+    seek: jest.fn().mockResolvedValue(state),
     move: jest.fn().mockResolvedValue(state),
     getState: jest.fn().mockResolvedValue(state),
     getEq: jest.fn().mockResolvedValue(eq),

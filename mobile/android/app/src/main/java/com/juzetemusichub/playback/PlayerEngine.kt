@@ -237,6 +237,16 @@ object PlayerEngine {
     notifyChanged()
   }
 
+  /** Seeks inside the playback window of the current track (clamped to its trim bounds). */
+  fun seek(positionMs: Int) {
+    val track = queue.current() ?: return
+    val total = if (track.durationMs > 0) track.durationMs.toInt() else (media?.durationMs() ?: 0)
+    if (total <= 0) return
+    val start = track.trimStartMs.coerceIn(0, total)
+    val end = (if (track.trimEndMs > 0) track.trimEndMs else total).coerceIn(start, total)
+    seekTo(positionMs.coerceIn(start, end))
+  }
+
   private fun seekTo(positionMs: Int) {
     media?.seekTo(positionMs)
     updatePlaybackState()
