@@ -25,12 +25,15 @@ export function Sheet({
   onRequestClose,
   children,
   scroll = true,
+  closeLabel = 'Готово',
 }: {
   title: string;
   onClose: () => void;
   onRequestClose?: () => void;
   children: React.ReactNode;
   scroll?: boolean;
+  /** Подпись кнопки в шапке; `null` — не показывать (например, в подтверждении удаления). */
+  closeLabel?: string | null;
 }) {
   return (
     <Modal visible animationType="slide" onRequestClose={onRequestClose ?? onClose}>
@@ -39,9 +42,11 @@ export function Sheet({
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Готово" onPress={onClose}>
-            <Text style={styles.close}>Готово</Text>
-          </Pressable>
+          {closeLabel === null ? null : (
+            <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose}>
+              <Text style={styles.close}>{closeLabel}</Text>
+            </Pressable>
+          )}
         </View>
         {scroll ? (
           <ScrollView contentContainerStyle={styles.content}>{children}</ScrollView>

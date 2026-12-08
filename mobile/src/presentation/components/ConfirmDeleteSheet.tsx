@@ -25,7 +25,7 @@ export function ConfirmDeleteSheet({
   onDelete: () => void;
 }) {
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} closeLabel={null}>
       <Hint>{hint}</Hint>
       <View style={styles.actions}>
         {secondaryLabel && onSecondary ? (

@@ -24,6 +24,8 @@ describe('ConfirmDeleteSheet', () => {
     );
 
     await waitFor(() => expect(screen.getByText('Удалить из альбома')).toBeTruthy());
+    // The header "Готово" would read like a confirmation, so it is hidden here.
+    expect(screen.queryByText('Готово')).toBeNull();
     fireEvent.press(screen.getByText('Удалить из альбома'));
     expect(onSecondary).toHaveBeenCalled();
 
