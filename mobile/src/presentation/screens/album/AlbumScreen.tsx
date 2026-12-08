@@ -16,11 +16,13 @@ export function AlbumScreen({
   albumId,
   onBack,
   onAdd,
+  onSearch,
   onOpenTrack,
 }: {
   albumId: string;
   onBack: () => void;
   onAdd: () => void;
+  onSearch: () => void;
   onOpenTrack: (index: number) => void;
 }) {
   const {queue, player, status, albums} = useAppState();
@@ -52,6 +54,14 @@ export function AlbumScreen({
           {album?.moodTag ? <Text style={styles.mood}>{album.moodTag}</Text> : null}
           <StatusText status={status} />
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Поиск"
+          onPress={onSearch}
+          style={styles.searchButton}
+        >
+          <Text style={styles.searchLabel}>🔍</Text>
+        </Pressable>
       </View>
 
       <FlatList
@@ -164,6 +174,8 @@ const styles = StyleSheet.create({
   backButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
   back: {color: colors.textPrimary, fontSize: 30, lineHeight: 34},
   headerText: {flex: 1, paddingRight: 12},
+  searchButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
+  searchLabel: {fontSize: 18},
   title: {color: colors.textPrimary, fontSize: typography.heading, fontWeight: '700'},
   mood: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
   list: {paddingHorizontal: 12, paddingBottom: 12},

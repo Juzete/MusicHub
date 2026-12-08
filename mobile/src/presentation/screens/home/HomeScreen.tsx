@@ -13,10 +13,12 @@ export function HomeScreen({
   onOpenAlbum,
   onCreateAlbum,
   onAddTrack,
+  onSearch,
 }: {
   onOpenAlbum: (albumId: string) => void;
   onCreateAlbum: () => void;
   onAddTrack: () => void;
+  onSearch: () => void;
 }) {
   const {albums, albumCounts, status} = useAppState();
 
@@ -25,14 +27,24 @@ export function HomeScreen({
       <View style={styles.header}>
         <View style={styles.titleRow}>
           <Text style={styles.appTitle}>Juzete MusicHub</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Создать альбом"
-            onPress={onCreateAlbum}
-            style={styles.addButton}
-          >
-            <Text style={styles.addLabel}>+</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Поиск"
+              onPress={onSearch}
+              style={styles.iconButton}
+            >
+              <Text style={styles.iconLabel}>🔍</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Создать альбом"
+              onPress={onCreateAlbum}
+              style={styles.addButton}
+            >
+              <Text style={styles.addLabel}>+</Text>
+            </Pressable>
+          </View>
         </View>
         <StatusText status={status} />
       </View>
@@ -102,7 +114,10 @@ function AlbumTile({
 const styles = StyleSheet.create({
   header: {paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8},
   titleRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  headerActions: {flexDirection: 'row', alignItems: 'center', gap: 6},
   appTitle: {color: colors.textPrimary, fontSize: typography.title, fontWeight: '700'},
+  iconButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
+  iconLabel: {fontSize: 18},
   addButton: {
     width: 40,
     height: 40,

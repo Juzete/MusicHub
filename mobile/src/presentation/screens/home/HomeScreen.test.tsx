@@ -15,7 +15,12 @@ async function renderScreen(state?: Partial<PlayerStoreState>) {
     store.set(state);
   }
   await renderWithServices(
-    <HomeScreen onOpenAlbum={() => {}} onCreateAlbum={() => {}} onAddTrack={() => {}} />,
+    <HomeScreen
+      onOpenAlbum={() => {}}
+      onCreateAlbum={() => {}}
+      onAddTrack={() => {}}
+      onSearch={() => {}}
+    />,
     services,
   );
 }

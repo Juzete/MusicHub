@@ -167,6 +167,33 @@ export function createPlayerUseCases({
     }
   };
 
+  /** Открывает альбом, содержащий трек, и играет с нужного индекса. Возвращает id альбома. */
+  const playTrack = async (path: string): Promise<string | null> => {
+    let albumId: string | null = null;
+    try {
+      albumId = await storage.findTrackAlbum(path);
+    } catch {
+      albumId = null;
+    }
+    if (!albumId) {
+      set({status: 'Трек не найден ни в одном альбоме'});
+      return null;
+    }
+    await openAlbum(albumId);
+    if (port.available) {
+      const index = getState().queue.findIndex(track => track.path === path);
+      if (index >= 0) {
+        try {
+          set({player: await port.restoreAt(index, 0)});
+          set({player: await port.play()});
+        } catch (error) {
+          set({status: `Не играет: ${toAppError(error).message}`});
+        }
+      }
+    }
+    return albumId;
+  };
+
   const playAlbum = async () => {
     if (!port.available) {
       return;
@@ -349,6 +376,7 @@ export function createPlayerUseCases({
     restore,
     createAlbum,
     openAlbum,
+    playTrack,
     playAlbum,
     toggle,
     next,

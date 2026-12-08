@@ -234,6 +234,16 @@ export function createAlbumRepository(db: AlbumDatabase, kv: KeyValueStore): Sto
       return counts;
     },
 
+    async findTrackAlbum(trackPath) {
+      await ensureSchema();
+      const result = await db.execute(
+        'SELECT album_id FROM album_tracks WHERE track_path = ? LIMIT 1',
+        [trackPath],
+      );
+      const row = result.rows[0];
+      return row ? String(row.album_id) : null;
+    },
+
     loadCurrentAlbumId: () => kv.getString('currentAlbumId') ?? null,
     saveCurrentAlbumId: albumId => kv.set('currentAlbumId', albumId),
     loadIndex: albumId => kv.getNumber(indexKey(albumId)) ?? 0,

@@ -13,6 +13,7 @@ const playback: PlaybackUseCases = {
   restore: async () => {},
   createAlbum: async () => 'album-test',
   openAlbum: async () => {},
+  playTrack: async () => null,
   playAlbum: async () => {},
   toggle: async () => {},
   next: async () => {},

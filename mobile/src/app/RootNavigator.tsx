@@ -4,13 +4,15 @@ import {useAppServices} from './providers';
 import {useNavigation} from '../presentation/navigation/useNavigation';
 import type {AppRoute} from '../presentation/navigation/routes';
 import {HomeScreen} from '../presentation/screens/home/HomeScreen';
+import {SearchScreen} from '../presentation/screens/search/SearchScreen';
 import {AlbumScreen} from '../presentation/screens/album/AlbumScreen';
 import {CreateAlbumSheet} from '../presentation/screens/album/CreateAlbumSheet';
 import {AddTrackSheet} from '../presentation/screens/add-track/AddTrackSheet';
 import {TrackEditorSheet} from '../presentation/screens/track-editor/TrackEditorSheet';
 import {CookieBrowserSheet} from '../presentation/screens/cookie-browser/CookieBrowserSheet';
 
-const isBaseScreen = (route: AppRoute) => route.name === 'home' || route.name === 'album';
+const isBaseScreen = (route: AppRoute) =>
+  route.name === 'home' || route.name === 'album' || route.name === 'search';
 
 /** Навигатор: связывает маршруты с экранами; базовый экран + модальные маршруты поверх него. */
 export function RootNavigator() {
@@ -81,6 +83,13 @@ export function RootNavigator() {
     navigate({name: 'album', albumId});
   };
 
+  const playTrackFromSearch = async (path: string) => {
+    const albumId = await playback.playTrack(path);
+    if (albumId) {
+      navigate({name: 'album', albumId});
+    }
+  };
+
   const createAlbum = async (title: string, moodTag?: string) => {
     const albumId = await playback.createAlbum(title, moodTag);
     goBack();
@@ -104,13 +113,18 @@ export function RootNavigator() {
           onOpenAlbum={openAlbum}
           onCreateAlbum={() => navigate({name: 'create-album'})}
           onAddTrack={() => navigate({name: 'add-track'})}
+          onSearch={() => navigate({name: 'search'})}
         />
+      )}
+      {base.name === 'search' && (
+        <SearchScreen onBack={goBack} onOpenAlbum={openAlbum} onPlayTrack={playTrackFromSearch} />
       )}
       {base.name === 'album' && (
         <AlbumScreen
           albumId={base.albumId}
           onBack={goBack}
           onAdd={() => navigate({name: 'add-track'})}
+          onSearch={() => navigate({name: 'search'})}
           onOpenTrack={openTrack}
         />
       )}

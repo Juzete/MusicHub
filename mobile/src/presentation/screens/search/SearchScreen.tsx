@@ -1,0 +1,203 @@
+import React, {useMemo, useState} from 'react';
+import {Pressable, SectionList, StyleSheet, Text, TextInput, View} from 'react-native';
+import {rankSearch, recentTracks, type SearchFilter} from '../../../domain/album/search';
+import type {Album, Track} from '../../../domain/album/types';
+import {colors, typography} from '../../../app/theme/tokens';
+import {useAppState} from '../../../app/providers';
+import {Screen} from '../../components/Screen';
+import {Chip} from '../../components/Chip';
+import {CoverArt} from '../../components/CoverArt';
+
+type ResultItem = {type: 'album'; album: Album} | {type: 'track'; track: Track};
+type ResultSection = {title: string; data: ResultItem[]};
+
+const FILTERS: {key: SearchFilter; label: string}[] = [
+  {key: 'all', label: 'Всё'},
+  {key: 'audio-file', label: 'Мои файлы'},
+  {key: 'video', label: 'Из видео'},
+];
+
+/** Поиск по библиотеке и альбомам (SCOPE S5): запрос, фильтр источника, недавно добавленные. */
+export function SearchScreen({
+  onBack,
+  onOpenAlbum,
+  onPlayTrack,
+}: {
+  onBack: () => void;
+  onOpenAlbum: (albumId: string) => void;
+  onPlayTrack: (path: string) => void;
+}) {
+  const {tracks, albums, albumCounts} = useAppState();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<SearchFilter>('all');
+
+  const sections = useMemo<ResultSection[]>(() => {
+    const normalized = query.trim();
+    if (normalized.length === 0) {
+      const recent = recentTracks(tracks, 10);
+      return recent.length > 0
+        ? [{title: 'Недавно добавленные', data: recent.map(track => ({type: 'track', track}))}]
+        : [];
+    }
+    const result = rankSearch(normalized, {albums, tracks}, filter);
+    const next: ResultSection[] = [];
+    if (result.albums.length > 0) {
+      next.push({title: 'Альбомы', data: result.albums.map(album => ({type: 'album', album}))});
+    }
+    if (result.tracks.length > 0) {
+      next.push({title: 'Треки', data: result.tracks.map(track => ({type: 'track', track}))});
+    }
+    return next;
+  }, [albums, filter, query, tracks]);
+
+  return (
+    <Screen>
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Назад"
+          onPress={onBack}
+          style={styles.backButton}
+        >
+          <Text style={styles.back}>‹</Text>
+        </Pressable>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Поиск по названию или альбому"
+          placeholderTextColor={colors.textPlaceholder}
+          style={styles.input}
+          autoFocus
+          autoCorrect={false}
+        />
+      </View>
+
+      <View style={styles.filters}>
+        {FILTERS.map(item => (
+          <Chip
+            key={item.key}
+            label={item.label}
+            active={filter === item.key}
+            onPress={() => setFilter(item.key)}
+          />
+        ))}
+      </View>
+
+      <SectionList<ResultItem, ResultSection>
+        sections={sections}
+        keyExtractor={(item, index) =>
+          item.type === 'album'
+            ? `album-${item.album.id}-${index}`
+            : `track-${item.track.path}-${index}`
+        }
+        contentContainerStyle={sections.length === 0 ? styles.emptyList : styles.list}
+        ListEmptyComponent={
+          <Text style={styles.muted}>
+            {query.trim().length === 0
+              ? 'Пока нет треков. Добавь первый — и он появится здесь.'
+              : 'Ничего не нашлось. Попробуй другое слово или фильтр.'}
+          </Text>
+        }
+        renderSectionHeader={({section}) => (
+          <Text style={styles.sectionTitle}>{section.title}</Text>
+        )}
+        renderItem={({item}) =>
+          item.type === 'album' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={item.album.title}
+              onPress={() => onOpenAlbum(item.album.id)}
+              style={styles.row}
+            >
+              <CoverArt
+                seed={item.album.id}
+                title={item.album.title}
+                size={44}
+                color={item.album.coverColor}
+                imageUri={item.album.coverPath}
+              />
+              <View style={styles.rowBody}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {item.album.title}
+                </Text>
+                <Text style={styles.rowMeta}>{albumCounts[item.album.id] ?? 0} тр.</Text>
+              </View>
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={item.track.title}
+              onPress={() => onPlayTrack(item.track.path)}
+              style={styles.row}
+            >
+              <View style={styles.trackIcon}>
+                <Text style={styles.trackIconText}>♪</Text>
+              </View>
+              <View style={styles.rowBody}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {item.track.title}
+                </Text>
+                <Text style={styles.rowMeta}>
+                  {item.track.source === 'video' ? 'из видео' : 'мой файл'}
+                </Text>
+              </View>
+            </Pressable>
+          )
+        }
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
+  backButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
+  back: {color: colors.textPrimary, fontSize: 30, lineHeight: 34},
+  input: {
+    flex: 1,
+    backgroundColor: colors.surfaceRaised,
+    color: colors.textPrimary,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  filters: {flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12},
+  list: {paddingHorizontal: 12, paddingBottom: 12},
+  emptyList: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32},
+  sectionTitle: {
+    color: colors.textSecondary,
+    fontSize: typography.tiny,
+    textTransform: 'uppercase',
+    paddingHorizontal: 8,
+    paddingTop: 14,
+    paddingBottom: 6,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  rowBody: {flex: 1},
+  rowTitle: {color: colors.textPrimary, fontSize: typography.body},
+  rowMeta: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
+  trackIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trackIconText: {color: colors.accent, fontSize: 20},
+  muted: {color: colors.textSecondary, fontSize: typography.label, textAlign: 'center'},
+});

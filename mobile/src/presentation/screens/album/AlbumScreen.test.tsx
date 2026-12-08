@@ -29,7 +29,13 @@ async function renderScreen(state?: Partial<PlayerStoreState>) {
     store.set(state);
   }
   await renderWithServices(
-    <AlbumScreen albumId="album-1" onBack={() => {}} onAdd={() => {}} onOpenTrack={() => {}} />,
+    <AlbumScreen
+      albumId="album-1"
+      onBack={() => {}}
+      onAdd={() => {}}
+      onSearch={() => {}}
+      onOpenTrack={() => {}}
+    />,
     services,
   );
 }

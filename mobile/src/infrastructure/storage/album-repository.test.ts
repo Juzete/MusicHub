@@ -150,6 +150,20 @@ describe('createAlbumRepository', () => {
     await expect(repository.loadAlbumCounts()).resolves.toEqual({'album-1': 3, 'album-2': 1});
   });
 
+  it('findTrackAlbum returns the album that holds a track', async () => {
+    const {db} = fakeDb([{album_id: 'album-1'}]);
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await expect(repository.findTrackAlbum('/a.m4a')).resolves.toBe('album-1');
+  });
+
+  it('findTrackAlbum returns null for an orphan track', async () => {
+    const {db} = fakeDb([]);
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await expect(repository.findTrackAlbum('/x')).resolves.toBeNull();
+  });
+
   it('saveAlbumTracks replaces membership with positions', async () => {
     const {db, batches} = fakeDb();
     const repository = createAlbumRepository(db, fakeKv().kv);

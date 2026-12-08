@@ -5,6 +5,7 @@
  */
 export type AppRoute =
   | {name: 'home'}
+  | {name: 'search'}
   | {name: 'album'; albumId: string}
   | {name: 'create-album'}
   | {name: 'add-track'}

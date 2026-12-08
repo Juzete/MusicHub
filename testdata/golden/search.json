@@ -1,0 +1,32 @@
+{
+  "tracks": [
+    { "path": "/d", "title": "Drive", "source": "video" },
+    { "path": "/n", "title": "Night Drive", "source": "audio-file" },
+    { "path": "/s", "title": "Sunset Drive", "source": "video" },
+    { "path": "/m", "title": "Mystery", "source": null }
+  ],
+  "albums": [
+    { "id": "a1", "title": "Night Mix" },
+    { "id": "a2", "title": "Drive" }
+  ],
+  "cases": [
+    {
+      "query": "drive",
+      "filter": "all",
+      "tracks": ["/d", "/n", "/s"],
+      "albums": ["a2"]
+    },
+    { "query": "night", "filter": "all", "tracks": ["/n"], "albums": ["a1"] },
+    { "query": "night", "filter": "video", "tracks": [], "albums": ["a1"] },
+    {
+      "query": "night",
+      "filter": "audio-file",
+      "tracks": ["/n"],
+      "albums": ["a1"]
+    },
+    { "query": "mys", "filter": "all", "tracks": ["/m"], "albums": [] },
+    { "query": "mys", "filter": "audio-file", "tracks": [], "albums": [] },
+    { "query": "   ", "filter": "all", "tracks": [], "albums": [] },
+    { "query": "zzz", "filter": "all", "tracks": [], "albums": [] }
+  ]
+}

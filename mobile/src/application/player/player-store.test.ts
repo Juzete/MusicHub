@@ -88,6 +88,7 @@ function fakeStorage(overrides: Partial<StoragePort> = {}): StoragePort {
     loadAlbumTracks: async () => [],
     saveAlbumTracks: async () => {},
     loadAlbumCounts: async () => ({}),
+    findTrackAlbum: async () => null,
     loadCurrentAlbumId: () => null,
     saveCurrentAlbumId: () => {},
     loadIndex: () => 0,
@@ -318,6 +319,36 @@ describe('createPlayerUseCases', () => {
 
     expect(port.play).not.toHaveBeenCalled();
     expect(store.getState().status).toBe('Альбом пуст');
+  });
+
+  it('playTrack находит альбом, открывает его и играет с нужного индекса', async () => {
+    const store = createPlayerStore();
+    const port = fakePort();
+    const second: Track = {...track, path: '/b.m4a', title: 'B'};
+    store.set({tracks: [track, second], albums: [album]});
+    const storage = fakeStorage({
+      findTrackAlbum: async () => 'album-1',
+      loadAlbumTracks: async () => ['/a.m4a', '/b.m4a'],
+    });
+    const useCases = createPlayerUseCases({port, store, storage});
+
+    const albumId = await useCases.playTrack('/b.m4a');
+
+    expect(albumId).toBe('album-1');
+    expect(port.restoreAt).toHaveBeenCalledWith(1, 0);
+    expect(port.play).toHaveBeenCalled();
+  });
+
+  it('playTrack без альбома отдаёт null и статус', async () => {
+    const store = createPlayerStore();
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage(),
+    });
+
+    await expect(useCases.playTrack('/x')).resolves.toBeNull();
+    expect(store.getState().status).toBe('Трек не найден ни в одном альбоме');
   });
 
   it('attach подписывается на порт и сохраняет позицию по текущему альбому', () => {
