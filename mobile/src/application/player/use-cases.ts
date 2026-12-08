@@ -144,6 +144,14 @@ export function createPlayerUseCases({
     await storage.saveAlbumTracks(albumId, orderedPaths);
     set({albumCounts: {...getState().albumCounts, [albumId]: orderedPaths.length}});
 
+    // The album's cover defaults to the first covered track (ADR-0010).
+    const storedAlbum = getState().albums.find(item => item.id === albumId);
+    if (storedAlbum && !storedAlbum.coverPath && track.coverPath) {
+      const updated = {...storedAlbum, coverPath: track.coverPath, coverColor: track.coverColor};
+      set({albums: getState().albums.map(item => (item.id === albumId ? updated : item))});
+      await persistAlbum(updated);
+    }
+
     const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
     set({queue});
     if (port.available) {

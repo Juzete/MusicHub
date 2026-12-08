@@ -1,6 +1,19 @@
 import React from 'react';
-import {Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {colors, typography} from '../../app/theme/tokens';
+
+/** On Android the modal draws edge-to-edge, so the status bar is inset manually. */
+const androidTopInset = Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
 
 /**
  * Общая оболочка модального экрана: заголовок, «Готово» и прокручиваемое содержимое.
@@ -21,7 +34,7 @@ export function Sheet({
 }) {
   return (
     <Modal visible animationType="slide" onRequestClose={onRequestClose ?? onClose}>
-      <SafeAreaView style={styles.root}>
+      <SafeAreaView style={[styles.root, {paddingTop: androidTopInset}]}>
         <View style={styles.header}>
           <Text style={styles.title} numberOfLines={1}>
             {title}

@@ -21,7 +21,8 @@
 
 - `store.albums: Album[]`, `store.albumCounts: Record<id, number>`, `store.status`.
 - `store.player` — для `PlayerBar` (что играет, play/pause, next).
-- Обложка пока — заглушка (`CoverArt`); реальная обложка/цвет — этап «Обложки и цвет».
+- Обложка — кадр из видео (`coverPath`); цвет — из обложки (`coverColor`), иначе детерминированный
+  `fallbackColor` (ADR-0010).
 
 ## Действия
 

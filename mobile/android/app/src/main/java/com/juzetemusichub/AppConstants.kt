@@ -10,5 +10,6 @@ object AppConstants {
       "Chrome/131.0.0.0 Mobile Safari/537.36"
 
   const val AUDIO_DIRECTORY = "audio"
+  const val COVERS_DIRECTORY = "covers"
   const val COOKIES_FILE = "cookies.txt"
 }

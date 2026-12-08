@@ -10,6 +10,10 @@ export type ExtractResult = {
   outputDurationMs: number;
   bytes: number;
   samples: number;
+  /** Обложка из кадра видео; у аудиофайлов её нет. */
+  coverPath?: string;
+  coverColor?: string;
+  source?: 'audio-file' | 'video';
 };
 
 export type ResolvedLink = {

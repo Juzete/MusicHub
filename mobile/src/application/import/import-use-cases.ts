@@ -37,7 +37,13 @@ export function createImportUseCases({
     set({busy: true, status: `Извлекаю звук из «${title}»…`});
     try {
       const extracted = await importPort.extractAudio(fileName);
-      await addTrack(newTrack(extracted.outputPath, title, extracted.outputDurationMs));
+      await addTrack({
+        ...newTrack(extracted.outputPath, title, extracted.outputDurationMs),
+        coverPath: extracted.coverPath,
+        coverColor: extracted.coverColor,
+        source: extracted.source,
+        createdAtMs: Date.now(),
+      });
       set({status: `Добавлено: ${title}`});
     } catch (error) {
       const e = toAppError(error);
@@ -63,13 +69,17 @@ export function createImportUseCases({
         set({status: 'Извлекаю звук…'});
         const extracted = await importPort.extractAudio(downloaded.fileName);
         const idMatch = url.match(/video\/(\d+)/);
-        await addTrack(
-          newTrack(
+        await addTrack({
+          ...newTrack(
             extracted.outputPath,
             idMatch ? `tiktok-${idMatch[1]}` : 'tiktok',
             extracted.outputDurationMs,
           ),
-        );
+          coverPath: extracted.coverPath,
+          coverColor: extracted.coverColor,
+          source: 'video',
+          createdAtMs: Date.now(),
+        });
         set({status: `Добавлено из TikTok: ${(downloaded.bytes / 1024 / 1024).toFixed(1)} МБ`});
         return;
       }
@@ -80,7 +90,11 @@ export function createImportUseCases({
       }
       set({status: 'Разбираю ссылку…'});
       const resolved = await importPort.resolveLink(url);
-      await addTrack(newTrack(resolved.path, resolved.title, resolved.durationMs));
+      await addTrack({
+        ...newTrack(resolved.path, resolved.title, resolved.durationMs),
+        source: 'video',
+        createdAtMs: Date.now(),
+      });
       set({status: `Добавлено по ссылке: ${resolved.title}`});
     } catch (error) {
       const e = toAppError(error);

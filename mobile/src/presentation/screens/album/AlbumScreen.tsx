@@ -5,6 +5,7 @@ import {colors, typography} from '../../../app/theme/tokens';
 import {useAppState} from '../../../app/providers';
 import {Screen} from '../../components/Screen';
 import {StatusText} from '../../components/StatusText';
+import {CoverArt} from '../../components/CoverArt';
 import {PlayerBar} from '../player/PlayerBar';
 
 /** Деталь альбома: треки открытого альбома, запуск/правка. */
@@ -33,6 +34,13 @@ export function AlbumScreen({
         >
           <Text style={styles.back}>‹</Text>
         </Pressable>
+        <CoverArt
+          seed={albumId}
+          title={album?.title ?? 'Альбом'}
+          size={44}
+          color={album?.coverColor}
+          imageUri={album?.coverPath}
+        />
         <View style={styles.headerText}>
           <Text style={styles.title} numberOfLines={1}>
             {album?.title ?? 'Альбом'}
@@ -82,7 +90,13 @@ export function AlbumScreen({
 }
 
 const styles = StyleSheet.create({
-  header: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8},
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
   backButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
   back: {color: colors.textPrimary, fontSize: 30, lineHeight: 34},
   headerText: {flex: 1, paddingRight: 12},

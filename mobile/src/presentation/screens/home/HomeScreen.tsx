@@ -81,7 +81,13 @@ function AlbumTile({
       onPress={onPress}
       style={styles.tile}
     >
-      <CoverArt seed={album.id} title={album.title} size={120} color={album.coverColor} />
+      <CoverArt
+        seed={album.id}
+        title={album.title}
+        size={120}
+        color={album.coverColor}
+        imageUri={album.coverPath}
+      />
       <Text style={styles.tileTitle} numberOfLines={1}>
         {album.title}
       </Text>

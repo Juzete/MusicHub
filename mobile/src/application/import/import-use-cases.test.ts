@@ -12,6 +12,9 @@ const extract: ExtractResult = {
   outputDurationMs: 15000,
   bytes: 1000,
   samples: 10,
+  coverPath: '/covers/a.jpg',
+  coverColor: '#123456',
+  source: 'video',
 };
 
 const link: ResolvedLink = {
@@ -82,10 +85,30 @@ describe('createImportUseCases', () => {
     await useCases.extractAndAdd('in.mp4', 'Title');
 
     expect(playbook.addTrack).toHaveBeenCalledWith(
-      expect.objectContaining({path: extract.outputPath, title: 'Title'}),
+      expect.objectContaining({
+        path: extract.outputPath,
+        title: 'Title',
+        coverPath: extract.coverPath,
+        coverColor: extract.coverColor,
+        source: 'video',
+      }),
     );
     expect(store.getState().status).toBe('Добавлено: Title');
     expect(store.getState().busy).toBe(false);
+  });
+
+  it('аудиофайл без видео помечается как audio-file и без обложки', async () => {
+    const {playbook, importPort, useCases} = setup();
+    (importPort.extractAudio as jest.Mock).mockResolvedValueOnce({
+      ...extract,
+      coverPath: undefined,
+      coverColor: undefined,
+      source: 'audio-file',
+    });
+
+    await useCases.extractAndAdd('in.m4a', 'Sound');
+
+    expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({source: 'audio-file'}));
   });
 
   it('без модуля аудио не добавляет трек', async () => {

@@ -20,6 +20,8 @@
 
 - `store.tracks: Track[]` — библиотека (глобальные треки); `store.albums: Album[]`; `store.queue` —
   упорядоченные треки открытого альбома (проекция нативного движка).
+- Обложка альбома — `album.coverPath`/`coverColor` (по умолчанию обложка первого трека, ADR-0010);
+  показывается в шапке рядом с названием.
 - Источник истины для долговременного хранения — SQLite (`StoragePort`, [ADR-0009](../decisions/0009-library-and-albums.md)):
   `tracks`, `albums`, `album_tracks`; позиция — MMKV по альбому.
 - `store.player` — состояние из `PlayerStateChanged` (индекс, play/pause, позиция).
