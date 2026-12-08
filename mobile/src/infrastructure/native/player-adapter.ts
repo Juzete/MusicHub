@@ -30,6 +30,7 @@ export type PlayerNative = {
   getTrim(index: number): Promise<TrimState>;
   setTrim(index: number, options: TrimPatch): Promise<TrimState>;
   restoreAt(index: number, positionMs: number): Promise<PlayerState>;
+  playAt(index: number, positionMs: number): Promise<PlayerState>;
 };
 
 export function createPlayerAdapter(
@@ -80,6 +81,8 @@ export function createPlayerAdapter(
       call(module => module.setTrim(index, options)).then(decodeTrimState),
     restoreAt: (index, positionMs) =>
       call(module => module.restoreAt(index, positionMs)).then(decodePlayerState),
+    playAt: (index, positionMs) =>
+      call(module => module.playAt(index, positionMs)).then(decodePlayerState),
     subscribe: listener => {
       if (!native) {
         return () => {};

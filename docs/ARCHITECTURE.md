@@ -266,6 +266,10 @@ interface PlayerPort {
   setEq(index: number, opts: EqPatch): Promise<EqState>;
   getTrim(index: number): Promise<TrimState>;
   setTrim(index: number, opts: TrimPatch): Promise<TrimState>;
+  /** Selecting index/position after the album was loaded from storage. */
+  restoreAt(index: number, positionMs: number): Promise<PlayerState>;
+  /** Selects a queue entry and starts it once prepared (a tap on a track). */
+  playAt(index: number, positionMs: number): Promise<PlayerState>;
   subscribe(listener: (state: PlayerState) => void): () => void;
 }
 ```

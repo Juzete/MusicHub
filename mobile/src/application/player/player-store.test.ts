@@ -76,6 +76,7 @@ function fakePort(overrides: Partial<PlayerPort> = {}): PlayerPort {
     getTrim: jest.fn(async () => trim),
     setTrim: jest.fn(async (_index: number, options: TrimPatch) => ({...trim, ...options})),
     restoreAt: jest.fn(async () => playerState),
+    playAt: jest.fn(async (_index: number, _positionMs: number) => playerState),
     subscribe: jest.fn((_listener: (state: PlayerState) => void) => () => {}),
   };
   return {...base, ...overrides};
@@ -190,7 +191,7 @@ describe('createPlayerUseCases', () => {
 
     expect(store.getState().playingAlbumId).toBe('album-1');
     expect(port.setQueue).toHaveBeenCalledWith([track]);
-    expect(port.play).toHaveBeenCalled();
+    expect(port.playAt).toHaveBeenCalledWith(0, 0);
   });
 
   it('playAlbum на пустом альбоме не вызывает порт', async () => {
@@ -221,8 +222,7 @@ describe('createPlayerUseCases', () => {
 
     expect(store.getState().playingAlbumId).toBe('album-1');
     expect(port.setQueue).toHaveBeenCalledWith([track, second]);
-    expect(port.restoreAt).toHaveBeenCalledWith(1, 0);
-    expect(port.play).toHaveBeenCalled();
+    expect(port.playAt).toHaveBeenCalledWith(1, 0);
   });
 
   it('restore загружает библиотеку и альбомы и открывает текущий альбом', async () => {
@@ -445,8 +445,7 @@ describe('createPlayerUseCases', () => {
     const albumId = await useCases.playTrack('/b.m4a');
 
     expect(albumId).toBe('album-1');
-    expect(port.restoreAt).toHaveBeenCalledWith(1, 0);
-    expect(port.play).toHaveBeenCalled();
+    expect(port.playAt).toHaveBeenCalledWith(1, 0);
   });
 
   it('playTrack для трека без альбома кладёт его в просматриваемый альбом и играет', async () => {
@@ -463,8 +462,7 @@ describe('createPlayerUseCases', () => {
 
     expect(albumId).toBe('album-1');
     expect(store.getState().queue).toEqual([track]);
-    expect(port.restoreAt).toHaveBeenCalledWith(0, 0);
-    expect(port.play).toHaveBeenCalled();
+    expect(port.playAt).toHaveBeenCalledWith(0, 0);
   });
 
   it('addLibraryTrackToAlbum добавляет существующий трек в просматриваемый альбом', async () => {

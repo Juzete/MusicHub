@@ -252,11 +252,16 @@ export function createPlayerUseCases({
       set({status: 'Альбом пуст'});
       return;
     }
+    // Read the saved position before replacing the native queue: the queue event reports 0.
+    const storedIndex = storage.loadIndex(currentAlbumId);
+    const position = storage.loadPosition(currentAlbumId);
+    const index = Math.max(0, Math.min(storedIndex, queue.length - 1));
     try {
       if (playingAlbumId !== currentAlbumId) {
-        await loadViewedAlbumIntoPlayer();
+        set({player: await port.setQueue(queue)});
+        set({playingAlbumId: currentAlbumId});
       }
-      set({player: await port.play()});
+      set({player: await port.playAt(index, position)});
     } catch (error) {
       set({status: `Не играет: ${toAppError(error).message}`});
     }
@@ -274,8 +279,7 @@ export function createPlayerUseCases({
         set({player: await port.setQueue(queue)});
         set({playingAlbumId: currentAlbumId});
       }
-      set({player: await port.restoreAt(target, 0)});
-      set({player: await port.play()});
+      set({player: await port.playAt(target, 0)});
     } catch (error) {
       set({status: `Не играет: ${toAppError(error).message}`});
     }

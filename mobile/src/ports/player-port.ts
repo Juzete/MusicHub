@@ -63,6 +63,8 @@ export interface PlayerPort {
   setTrim(index: number, options: TrimPatch): Promise<TrimState>;
   /** Selecting index/position after the album was loaded from storage. */
   restoreAt(index: number, positionMs: number): Promise<PlayerState>;
+  /** Selects a queue entry and starts it once prepared (tap on a track). */
+  playAt(index: number, positionMs: number): Promise<PlayerState>;
   /**
    * Подписка на изменения состояния. До Фазы 5 адаптер опрашивает `getState()` внутри себя;
    * после — переключится на события натива без изменения этого контракта.

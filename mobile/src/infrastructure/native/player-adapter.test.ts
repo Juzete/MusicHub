@@ -47,6 +47,7 @@ function fakeNative(): PlayerNative {
     getTrim: jest.fn().mockResolvedValue(trim),
     setTrim: jest.fn().mockResolvedValue(trim),
     restoreAt: jest.fn().mockResolvedValue(state),
+    playAt: jest.fn().mockResolvedValue(state),
   };
 }
 

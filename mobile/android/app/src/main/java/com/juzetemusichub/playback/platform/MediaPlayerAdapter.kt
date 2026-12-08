@@ -11,6 +11,10 @@ import com.juzetemusichub.playback.domain.TrackItem
  *
  * The adapter only knows how to prepare/play/pause/seek and how to map three dB groups onto the
  * platform equalizer bands; queue and trim decisions belong to the domain.
+ *
+ * Callbacks are bound to the exact `MediaPlayer` instance that created them: replacing a track
+ * releases the old player, and a completion/prepared event from that released instance must not be
+ * allowed to advance the freshly selected track.
  */
 class MediaPlayerAdapter(
   private val onCompletion: () -> Unit,
@@ -22,6 +26,7 @@ class MediaPlayerAdapter(
 
   private var player: MediaPlayer? = null
   private var equalizer: Equalizer? = null
+  private var startWhenReady = false
 
   val hasPlayer: Boolean get() = player != null
   val isPlaying: Boolean get() = try {
@@ -35,34 +40,60 @@ class MediaPlayerAdapter(
 
   fun prepare(track: TrackItem, startAtMs: Int, autoplay: Boolean, onPrepared: () -> Unit) {
     releaseEqualizer()
-    player?.release()
-    player = MediaPlayer().apply {
-      setAudioAttributes(attributes)
-      setOnCompletionListener { onCompletion() }
-      setOnPreparedListener {
-        try {
-          val start = if (startAtMs > 0) startAtMs else track.trimStartMs
-          if (start > 0) seekTo(start.coerceAtMost(duration))
-          attachEqualizer(audioSessionId, track.eq)
-          if (autoplay) start()
-          onPrepared()
-        } catch (_: IllegalStateException) {
-          // This instance was replaced or released while preparing; the new one owns playback.
-        }
+    startWhenReady = false
+    // Drop the reference *before* releasing: a release can deliver a synchronous completion, and
+    // the listener must see that nobody is current anymore instead of jumping to `next()`.
+    val previous = player
+    player = null
+    previous?.setOnCompletionListener(null)
+    previous?.release()
+
+    val created = MediaPlayer()
+    created.setAudioAttributes(attributes)
+    // Without an error listener MediaPlayer falls back to calling onCompletion on failure, which
+    // would make a broken file look like a finished one and advance the queue.
+    created.setOnErrorListener { _, _, _ -> true }
+    created.setOnCompletionListener {
+      // A released player can still deliver a queued completion; ignore anything but the current one.
+      if (player === created) {
+        onCompletion()
       }
-      setDataSource(track.path)
-      prepareAsync()
     }
+    created.setOnPreparedListener {
+      if (player !== created) {
+        return@setOnPreparedListener
+      }
+      try {
+        val start = if (startAtMs > 0) startAtMs else track.trimStartMs
+        if (start > 0) {
+          created.seekTo(start.coerceAtMost(created.duration))
+        }
+        attachEqualizer(created.audioSessionId, track.eq)
+        if (autoplay || startWhenReady) {
+          created.start()
+        }
+        startWhenReady = false
+        onPrepared()
+      } catch (_: IllegalStateException) {
+        // This instance was replaced or released while preparing; the new one owns playback.
+      }
+    }
+    created.setDataSource(track.path)
+    player = created
+    created.prepareAsync()
   }
 
   fun play() {
     try {
       player?.start()
     } catch (_: IllegalStateException) {
+      // Still preparing: start as soon as onPrepared arrives instead of silently dropping the tap.
+      startWhenReady = true
     }
   }
 
   fun pause() {
+    startWhenReady = false
     try {
       player?.takeIf { it.isPlaying }?.pause()
     } catch (_: IllegalStateException) {
@@ -116,9 +147,12 @@ class MediaPlayerAdapter(
   }
 
   fun release() {
+    startWhenReady = false
     releaseEqualizer()
-    player?.release()
+    val previous = player
     player = null
+    previous?.setOnCompletionListener(null)
+    previous?.release()
   }
 
   private fun attachEqualizer(audioSessionId: Int, settings: EqSettings) {

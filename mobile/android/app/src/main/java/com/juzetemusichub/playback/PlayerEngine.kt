@@ -175,6 +175,21 @@ object PlayerEngine {
     notifyChanged()
   }
 
+  /**
+   * Selects a queue entry, asks for focus and starts it once prepared. Preferred over
+   * `restoreAt`+`play` when a tap must start audio: calling `start()` before `onPrepared` puts
+   * MediaPlayer into an error state (-38) and the track would silently stay paused.
+   */
+  fun playAt(index: Int, positionMs: Int = 0) {
+    if (queue.isEmpty) return
+    val ctx = context ?: return
+    if (!queue.select(index)) return
+    val focused = focus?.request(ctx, attributes) != false
+    prepareCurrent(autoplay = focused, startAtMs = positionMs)
+    persist()
+    notifyChanged()
+  }
+
   fun pause() {
     pausePlayback()
     // An explicit pause is not a focus loss: the next play() asks for focus again.

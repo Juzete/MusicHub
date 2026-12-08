@@ -195,6 +195,13 @@ class PlayerModule(reactContext: ReactApplicationContext) :
     PlayerEngine.stateMap()
   }
 
+  /** Selects a queue entry and starts it as soon as it is prepared (tap on a track). */
+  @ReactMethod
+  fun playAt(index: Int, positionMs: Int, promise: Promise) = guards(promise) {
+    PlayerEngine.playAt(index, positionMs)
+    PlayerEngine.stateMap()
+  }
+
   /** Tone settings of one track, whether or not it is the sounding one. */
   @ReactMethod
   fun getEq(index: Int, promise: Promise) = guards(promise) { PlayerEngine.eqState(index) }
