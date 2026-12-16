@@ -38,6 +38,7 @@ const knownTrack: Track = {
   eqHigh: 0,
   trimStartMs: 0,
   trimEndMs: 0,
+  sourceUrl: 'https://www.tiktok.com/@u/video/123',
 };
 
 function fakeImport(overrides: Partial<ImportPort> = {}): ImportPort {
@@ -144,7 +145,7 @@ describe('createImportUseCases', () => {
     expect(store.getState().status).toBe('Модуль импорта не подключён');
   });
 
-  it('TikTok-ссылка идёт через capture/download', async () => {
+  it('TikTok-ссылка идёт через capture/download и запоминает источник', async () => {
     const {playbook, importPort, useCases} = setup();
 
     await useCases.resolveLink('https://www.tiktok.com/@u/video/123');
@@ -152,7 +153,30 @@ describe('createImportUseCases', () => {
     expect(importPort.capture).toHaveBeenCalled();
     expect(importPort.download).toHaveBeenCalled();
     expect(importPort.extractAudio).toHaveBeenCalledWith('v.mp4');
-    expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({title: 'tiktok-123'}));
+    expect(playbook.addTrack).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'tiktok-123',
+        sourceUrl: 'https://www.tiktok.com/@u/video/123',
+      }),
+    );
+  });
+
+  it('пользовательское название заменяет автоназвание TikTok', async () => {
+    const {playbook, useCases} = setup();
+
+    await useCases.resolveLink('https://www.tiktok.com/@u/video/123', '  Мой трек  ');
+
+    expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({title: 'Мой трек'}));
+  });
+
+  it('короткая TikTok-ссылка без id получает отдельное название по коду пути', async () => {
+    const {playbook, useCases} = setup();
+
+    await useCases.resolveLink('https://vm.tiktok.com/ZMabc/');
+
+    expect(playbook.addTrack).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'tiktok-ZMabc'}),
+    );
   });
 
   it('обычная ссылка идёт через yt-dlp-адаптер', async () => {
@@ -161,7 +185,20 @@ describe('createImportUseCases', () => {
     await useCases.resolveLink('https://youtube.com/watch?v=abc');
 
     expect(importPort.resolveLink).toHaveBeenCalledWith('https://youtube.com/watch?v=abc');
-    expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({path: link.path}));
+    expect(playbook.addTrack).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: link.path,
+        sourceUrl: 'https://youtube.com/watch?v=abc',
+      }),
+    );
+  });
+
+  it('пользовательское название заменяет название из yt-dlp', async () => {
+    const {playbook, useCases} = setup();
+
+    await useCases.resolveLink('https://youtube.com/watch?v=abc', 'Мой трек');
+
+    expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({title: 'Мой трек'}));
   });
 
   it('повторный TikTok-импорт не качает видео', async () => {
@@ -175,14 +212,70 @@ describe('createImportUseCases', () => {
     expect(store.getState().status).toBe('Уже есть: tiktok-123');
   });
 
-  it('повторная ссылка с тем же названием не добавляется', async () => {
+  it('тот же TikTok-ролик с другим URL не импортируется повторно', async () => {
+    const {store, playbook, importPort, useCases} = setup();
+    store.set({tracks: [knownTrack]});
+
+    await useCases.resolveLink('https://www.tiktok.com/@u/video/123?lang=ru');
+
+    expect(importPort.capture).not.toHaveBeenCalled();
+    expect(playbook.addTrack).not.toHaveBeenCalled();
+  });
+
+  it('обычная ссылка с тем же названием, но другим адресом добавляется', async () => {
     const {store, playbook, useCases} = setup();
-    store.set({tracks: [{...knownTrack, title: 'B'}]});
+    store.set({
+      tracks: [
+        {
+          ...knownTrack,
+          title: 'B',
+          sourceUrl: 'https://youtube.com/watch?v=other',
+        },
+      ],
+    });
 
     await useCases.resolveLink('https://youtube.com/watch?v=abc');
 
+    expect(playbook.addTrack).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'B', sourceUrl: 'https://youtube.com/watch?v=abc'}),
+    );
+    expect(store.getState().status).toBe('Добавлено по ссылке: B');
+  });
+
+  it('повторная ссылка с тем же адресом не добавляется даже под другим названием', async () => {
+    const {store, playbook, useCases} = setup();
+    store.set({
+      tracks: [
+        {
+          ...knownTrack,
+          title: 'Старое название',
+          sourceUrl: 'https://youtube.com/watch?v=abc',
+        },
+      ],
+    });
+
+    await useCases.resolveLink('https://youtube.com/watch?v=abc', 'Новое название');
+
     expect(playbook.addTrack).not.toHaveBeenCalled();
-    expect(store.getState().status).toBe('Уже есть: B');
+    expect(store.getState().status).toBe('Уже есть: Старое название');
+  });
+
+  it('другой TikTok-ролик с тем же названием добавляется', async () => {
+    const {store, playbook, useCases} = setup();
+    store.set({
+      tracks: [
+        {
+          ...knownTrack,
+          title: 'tiktok',
+          sourceUrl: 'https://www.tiktok.com/@u/video/999',
+        },
+      ],
+    });
+
+    await useCases.resolveLink('https://vm.tiktok.com/ZMabc/', 'tiktok');
+
+    expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({title: 'tiktok'}));
+    expect(store.getState().status).toContain('Добавлено из TikTok');
   });
 
   it('повторный файл сообщает «Уже есть»', async () => {

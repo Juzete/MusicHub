@@ -26,6 +26,7 @@ const track2: Track = {...track1, path: '/b.m4a', title: 'Title 2'};
 async function renderScreen(
   state?: Partial<PlayerStoreState>,
   playbackOverrides: Partial<PlaybackUseCases> = {},
+  onBack: () => void = () => {},
 ) {
   const {store, services} = createTestServices();
   store.set({albums: [album]});
@@ -36,7 +37,7 @@ async function renderScreen(
   await renderWithServices(
     <AlbumScreen
       albumId="album-1"
-      onBack={() => {}}
+      onBack={onBack}
       onAdd={() => {}}
       onSearch={() => {}}
       onOpenPlayer={() => {}}
@@ -83,6 +84,21 @@ describe('AlbumScreen', () => {
     expect(screen.getByRole('button', {name: 'Удалить'})).toBeTruthy();
   });
 
+  it('переименовывает выбранный трек через шит', async () => {
+    const renameTrack = jest.fn(async () => true);
+    await renderScreen({tracks: [track1], queue: [track1, track2]}, {renameTrack});
+
+    await fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
+    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', {name: 'Переименовать'}));
+    await waitFor(() => expect(screen.getByText('Переименовать трек')).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByLabelText('Название трека'), '  Новое  ');
+    await fireEvent.press(screen.getByRole('button', {name: 'Сохранить'}));
+
+    await waitFor(() => expect(renameTrack).toHaveBeenCalledWith('/a.m4a', 'Новое'));
+  });
+
   it('подтверждение удаления предлагает «из альбома» и «с устройства»', async () => {
     const removeTracks = jest.fn(async () => {});
     const deleteLibraryTracks = jest.fn(async () => {});
@@ -97,6 +113,61 @@ describe('AlbumScreen', () => {
 
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([0]));
     expect(deleteLibraryTracks).not.toHaveBeenCalled();
+  });
+
+  it('меню альбома показывает переименование, обложку и удаление', async () => {
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('button', {name: 'Действия с альбомом'}));
+
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Переименовать'})).toBeTruthy());
+    expect(screen.getByRole('button', {name: 'Изменить обложку'})).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Удалить альбом'})).toBeTruthy();
+  });
+
+  it('переименовывает альбом из меню', async () => {
+    const renameAlbum = jest.fn(async () => true);
+    await renderScreen({albums: [album]}, {renameAlbum});
+
+    await fireEvent.press(screen.getByRole('button', {name: 'Действия с альбомом'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Переименовать'})).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', {name: 'Переименовать'}));
+    await waitFor(() => expect(screen.getByText('Переименовать альбом')).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByLabelText('Название альбома'), 'Новое имя');
+    await fireEvent.press(screen.getByRole('button', {name: 'Сохранить'}));
+
+    await waitFor(() => expect(renameAlbum).toHaveBeenCalledWith('album-1', 'Новое имя'));
+  });
+
+  it('меняет обложку альбома из меню', async () => {
+    const changeAlbumCover = jest.fn(async () => true);
+    await renderScreen({albums: [album]}, {changeAlbumCover});
+
+    await fireEvent.press(screen.getByRole('button', {name: 'Действия с альбомом'}));
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Изменить обложку'})).toBeTruthy(),
+    );
+    await fireEvent.press(screen.getByRole('button', {name: 'Изменить обложку'}));
+
+    await waitFor(() => expect(changeAlbumCover).toHaveBeenCalledWith('album-1'));
+  });
+
+  it('удаляет альбом после подтверждения и возвращает на главную', async () => {
+    const deleteAlbum = jest.fn(async () => true);
+    const onBack = jest.fn();
+    await renderScreen({albums: [album]}, {deleteAlbum}, onBack);
+
+    await fireEvent.press(screen.getByRole('button', {name: 'Действия с альбомом'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Удалить альбом'})).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', {name: 'Удалить альбом'}));
+    await waitFor(() => expect(screen.getByText('Удалить альбом?')).toBeTruthy());
+    expect(screen.getByText(/Треки останутся в библиотеке/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', {name: 'Удалить альбом'}));
+
+    await waitFor(() => expect(deleteAlbum).toHaveBeenCalledWith('album-1'));
+    await waitFor(() => expect(onBack).toHaveBeenCalled());
   });
 
   it('«Удалить с устройства» удаляет треки из библиотеки', async () => {

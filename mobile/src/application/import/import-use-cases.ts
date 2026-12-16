@@ -1,4 +1,5 @@
 import {newTrack} from '../../domain/album/types';
+import {sameSourceUrl, tiktokTitleFallback} from '../../domain/import/source-identity';
 import {classifyShare, isTiktokUrl, TIKTOK_URL} from '../../domain/import/source-routing';
 import type {CookiePort} from '../../ports/cookie-port';
 import {toAppError} from '../../ports/errors';
@@ -58,23 +59,30 @@ export function createImportUseCases({
     }
   };
 
-  const resolveLink = async (url: string) => {
+  const resolveLink = async (url: string, requestedTitle?: string) => {
     if (!importPort.audioAvailable) {
       return;
     }
+    const source = url.trim();
+    const title = requestedTitle?.trim();
     set({busy: true, importProgress: null, importPhase: null});
     try {
+      // A title is just a label: the same physical file may be re-added under another name, but the
+      // same source link must not be imported twice.
+      const existing = getState().tracks.find(
+        track => track.sourceUrl && sameSourceUrl(track.sourceUrl, source),
+      );
+      if (existing) {
+        set({status: `Уже есть: ${existing.title}`});
+        return;
+      }
+
       // TikTok refuses our extractor on Android, so let the site's own player fetch the file and
       // take that URL instead. Other sites keep the yt-dlp path.
-      if (isTiktokUrl(url) && importPort.captureAvailable) {
-        const idMatch = url.match(/video\/(\d+)/);
-        const tiktokTitle = idMatch ? `tiktok-${idMatch[1]}` : 'tiktok';
-        if (getState().tracks.some(track => track.title === tiktokTitle)) {
-          set({status: `Уже есть: ${tiktokTitle}`});
-          return;
-        }
+      if (isTiktokUrl(source) && importPort.captureAvailable) {
+        const tiktokTitle = title || tiktokTitleFallback(source);
         set({status: 'Открываю страницу, чтобы забрать видео…'});
-        const capturedUrl = await importPort.capture(url);
+        const capturedUrl = await importPort.capture(source);
         set({status: 'Скачиваю видео…'});
         const downloaded = await importPort.download(capturedUrl, `captured-${Date.now()}.mp4`);
         set({status: 'Извлекаю звук…'});
@@ -84,6 +92,7 @@ export function createImportUseCases({
           coverPath: extracted.coverPath,
           coverColor: extracted.coverColor,
           source: 'video',
+          sourceUrl: source,
           createdAtMs: Date.now(),
         });
         set({
@@ -100,21 +109,19 @@ export function createImportUseCases({
         return;
       }
       set({status: 'Разбираю ссылку…'});
-      const resolved = await importPort.resolveLink(url);
-      if (getState().tracks.some(track => track.title === resolved.title)) {
-        set({status: `Уже есть: ${resolved.title}`});
-        return;
-      }
+      const resolved = await importPort.resolveLink(source);
+      const resolvedTitle = title || resolved.title;
       const result = await addTrack({
-        ...newTrack(resolved.path, resolved.title, resolved.durationMs),
+        ...newTrack(resolved.path, resolvedTitle, resolved.durationMs),
         source: 'video',
+        sourceUrl: source,
         createdAtMs: Date.now(),
       });
       set({
         status:
           result === 'duplicate'
-            ? `Уже есть: ${resolved.title}`
-            : `Добавлено по ссылке: ${resolved.title}`,
+            ? `Уже есть: ${resolvedTitle}`
+            : `Добавлено по ссылке: ${resolvedTitle}`,
       });
     } catch (error) {
       const e = toAppError(error);

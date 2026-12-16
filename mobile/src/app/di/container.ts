@@ -4,6 +4,7 @@ import {createImportUseCases} from '../../application/import/import-use-cases';
 import {createPlayerStore} from '../../application/player/player-store';
 import {createPlayerUseCases} from '../../application/player/use-cases';
 import {
+  albumCoverPort,
   cookiePort,
   filesPort,
   importPort,
@@ -33,6 +34,7 @@ export const playback = createPlayerUseCases({
   store: playerStore,
   storage,
   files: filesPort,
+  albumCover: albumCoverPort,
 });
 
 export const importer = createImportUseCases({

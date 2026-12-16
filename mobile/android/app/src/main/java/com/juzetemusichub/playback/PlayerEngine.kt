@@ -132,6 +132,8 @@ object PlayerEngine {
     if (result.currentFound) {
       val settings = queue.current()?.eq ?: EqSettings.DEFAULT
       if (media?.hasPlayer == true) media?.applyEq(settings)
+      // A renamed track keeps sounding, but its lock-screen/notification metadata must change too.
+      publishMetadata()
     } else if (!result.isEmpty) {
       prepareCurrent(autoplay = false)
     } else {

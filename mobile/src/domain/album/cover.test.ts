@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import golden from '../../../../testdata/golden/cover-color.json';
-import {fallbackColor} from './cover';
+import {fallbackColor, isCustomAlbumCover} from './cover';
 
 describe('fallbackColor', () => {
   it('совпадает с golden-корпусом', () => {
@@ -19,5 +19,16 @@ describe('fallbackColor', () => {
       ['Мой альбом', 'Драйв', 'Фокус', 'Тишина', 'TestAlbum'].map(fallbackColor),
     );
     expect(colors.size).toBeGreaterThan(1);
+  });
+});
+
+describe('isCustomAlbumCover', () => {
+  it('узнаёт файл, выбранный для конкретного альбома', () => {
+    expect(isCustomAlbumCover('/data/covers/album-cover-album-1-123.jpg', 'album-1')).toBe(true);
+  });
+
+  it('не считает своей обложкой кадр трека или чужой альбом', () => {
+    expect(isCustomAlbumCover('/data/covers/video.jpg', 'album-1')).toBe(false);
+    expect(isCustomAlbumCover('/data/covers/album-cover-album-2-123.jpg', 'album-1')).toBe(false);
   });
 });

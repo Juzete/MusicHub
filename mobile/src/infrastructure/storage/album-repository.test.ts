@@ -17,6 +17,7 @@ const track: Track = {
   trimStartMs: 0,
   trimEndMs: 0,
   source: 'video',
+  sourceUrl: 'https://example.com/v/42',
   createdAtMs: 42,
 };
 
@@ -66,6 +67,7 @@ describe('createAlbumRepository', () => {
         cover_path: null,
         cover_color: null,
         source: 'video',
+        source_url: 'https://example.com/v/42',
         created_at_ms: 42,
       },
     ]);
@@ -83,6 +85,7 @@ describe('createAlbumRepository', () => {
         trimStartMs: 1000,
         trimEndMs: 9000,
         source: 'video',
+        sourceUrl: 'https://example.com/v/42',
         createdAtMs: 42,
       },
     ]);
@@ -99,8 +102,61 @@ describe('createAlbumRepository', () => {
     expect(commands).toHaveLength(2);
     expect(commands[1]).toEqual([
       expect.stringContaining('INSERT OR REPLACE INTO tracks'),
-      ['/a.m4a', 'A', 15000, 'flat', 0, 0, 0, 0, 0, null, null, 'video', 42],
+      [
+        '/a.m4a',
+        'A',
+        15000,
+        'flat',
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        null,
+        'video',
+        'https://example.com/v/42',
+        42,
+      ],
     ]);
+  });
+
+  it('добавляет колонку source_url в существующую таблицу tracks', async () => {
+    const executed: string[] = [];
+    const db: AlbumDatabase = {
+      execute: jest.fn(async (sql: string) => {
+        executed.push(sql);
+        if (sql === 'PRAGMA table_info(tracks)') {
+          return {rows: [{name: 'path'}, {name: 'title'}]};
+        }
+        return {rows: []};
+      }),
+      executeBatch: jest.fn(async () => ({})),
+    };
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await repository.loadTracks();
+
+    expect(executed).toContain('ALTER TABLE tracks ADD COLUMN source_url TEXT');
+  });
+
+  it('не пытается добавить source_url, если колонка уже есть', async () => {
+    const executed: string[] = [];
+    const db: AlbumDatabase = {
+      execute: jest.fn(async (sql: string) => {
+        executed.push(sql);
+        if (sql === 'PRAGMA table_info(tracks)') {
+          return {rows: [{name: 'source_url'}]};
+        }
+        return {rows: []};
+      }),
+      executeBatch: jest.fn(async () => ({})),
+    };
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await repository.loadTracks();
+
+    expect(executed).not.toContain('ALTER TABLE tracks ADD COLUMN source_url TEXT');
   });
 
   it('loadAlbums maps sqlite rows to albums', async () => {
@@ -131,6 +187,17 @@ describe('createAlbumRepository', () => {
     const upsert = executed.find(entry => entry.sql.includes('INSERT OR REPLACE INTO albums'));
     expect(upsert).toBeDefined();
     expect(upsert?.params).toEqual(['album-1', 'Драйв', 'бодро', null, null, 7]);
+  });
+
+  it('deleteAlbum removes membership and the album row in one batch', async () => {
+    const {db, batches} = fakeDb();
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await repository.deleteAlbum('album-1');
+
+    const commands = batches[0];
+    expect(commands[0]).toEqual(['DELETE FROM album_tracks WHERE album_id = ?', ['album-1']]);
+    expect(commands[1]).toEqual(['DELETE FROM albums WHERE id = ?', ['album-1']]);
   });
 
   it('loadAlbumTracks returns ordered paths', async () => {

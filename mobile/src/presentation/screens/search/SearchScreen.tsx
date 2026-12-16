@@ -10,6 +10,7 @@ import {CoverArt} from '../../components/CoverArt';
 import {StatusText} from '../../components/StatusText';
 import {ConfirmDeleteSheet} from '../../components/ConfirmDeleteSheet';
 import {PlayerBar} from '../player/PlayerBar';
+import {RenameTrackSheet} from '../rename-track/RenameTrackSheet';
 import {AlbumPickerSheet} from './AlbumPickerSheet';
 
 type ResultItem = {type: 'album'; album: Album} | {type: 'track'; track: Track};
@@ -43,6 +44,7 @@ export function SearchScreen({
   const [selected, setSelected] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<{path: string; title: string} | null>(null);
 
   const selectionMode = selected.length > 0;
   const currentPath = player ? playingTracks[player.index]?.path : undefined;
@@ -94,6 +96,24 @@ export function SearchScreen({
     await playback.deleteLibraryTracks(paths);
   };
 
+  const startRename = () => {
+    const track = tracks.find(item => item.path === selected[0]);
+    if (!track) {
+      return;
+    }
+    setRenameTarget({path: track.path, title: track.title});
+    setSelected([]);
+  };
+
+  const renameTrack = async (title: string) => {
+    if (!renameTarget) {
+      return;
+    }
+    const path = renameTarget.path;
+    setRenameTarget(null);
+    await playback.renameTrack(path, title);
+  };
+
   return (
     <Screen>
       <View style={styles.header}>
@@ -135,6 +155,16 @@ export function SearchScreen({
         <View style={styles.selectionBar}>
           <Text style={styles.selectionTitle}>Выбрано: {selected.length}</Text>
           <View style={styles.selectionActions}>
+            {selected.length === 1 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Переименовать"
+                onPress={startRename}
+                style={styles.selectionButton}
+              >
+                <Text style={styles.selectionLabel}>Переименовать</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="В альбом"
@@ -254,6 +284,14 @@ export function SearchScreen({
           onClose={() => setConfirmOpen(false)}
         />
       ) : null}
+
+      {renameTarget ? (
+        <RenameTrackSheet
+          title={renameTarget.title}
+          onClose={() => setRenameTarget(null)}
+          onRename={renameTrack}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -280,20 +318,22 @@ const styles = StyleSheet.create({
   filters: {flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12},
   statusWrap: {paddingHorizontal: 16},
   selectionBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 16,
     paddingTop: 10,
   },
   selectionTitle: {color: colors.textPrimary, fontSize: typography.label, fontWeight: '600'},
-  selectionActions: {flexDirection: 'row', gap: 8},
+  selectionActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
   selectionButton: {
     backgroundColor: colors.control,
     borderRadius: 10,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
   },
   dangerButton: {backgroundColor: colors.danger},
   selectionLabel: {color: colors.textPrimary, fontSize: typography.caption},

@@ -14,6 +14,8 @@ export interface StoragePort {
   // Альбомы и их упорядоченные ссылки на треки.
   loadAlbums(): Promise<Album[]>;
   saveAlbum(album: Album): Promise<void>;
+  /** Удаляет альбом и его членство; треки библиотеки и их файлы остаются. */
+  deleteAlbum(albumId: string): Promise<void>;
   loadAlbumTracks(albumId: string): Promise<string[]>;
   saveAlbumTracks(albumId: string, orderedPaths: string[]): Promise<void>;
   loadAlbumCounts(): Promise<Record<string, number>>;

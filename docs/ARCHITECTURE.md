@@ -115,6 +115,7 @@ mobile/src/
     import-port.ts          # ImportPort (audio, link, cookies, capture)
     share-port.ts           # SharePort (consume, clipboard)
     storage-port.ts         # StoragePort (album, настройки)
+    album-cover-port.ts     # AlbumCoverPort (выбор своей обложки альбома)
   infrastructure/
     native/
       player-adapter.ts     # обёртка NativeModules.Player, декодирование DTO, события
@@ -331,9 +332,10 @@ UI показывает `message`, логирует `code`; строки «Ош�
   открывается); быстрые ключи `index:<albumId>`, `position:<albumId>`, `currentAlbumId` в MMKV.
 - База и MMKV внедряются в репозиторий (`AlbumDatabase`, `KeyValueStore`), поэтому он тестируется
   фейками без нативных зависимостей.
-- Bootstrap: `loadAlbums` + `loadTracks`; если альбомов нет — создаётся дефолтный «Мой альбом» (чистый
-  старт, старые данные не мигрируют); затем `openAlbum(currentAlbumId)` резолвит очередь через
-  `domain/album/queue.ts` и вызывает `setQueue` + `restoreAt(index, position)`.
+- Bootstrap: `loadAlbums` + `loadTracks`; если альбомов нет — `currentAlbumId` остаётся `null`
+  (дефолтный «Мой альбом» создаётся при следующем импорте/создании, ADR-0020); иначе
+  `openAlbum(currentAlbumId)` резолвит очередь через `domain/album/queue.ts` и вызывает `setQueue` +
+  `restoreAt(index, position)`.
 - Позиция читается из MMKV **до** `Player.setQueue`: событие `setQueue` приходит с позицией 0 и
   подписка `attach` иначе сохранила бы её поверх реального значения.
 - Нативный `PlayerStateStore` остаётся интерфейсом и страховкой foreground-сервиса; основным

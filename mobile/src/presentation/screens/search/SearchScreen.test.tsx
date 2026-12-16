@@ -99,6 +99,21 @@ describe('SearchScreen', () => {
     await waitFor(() => expect(add).toHaveBeenCalledWith(['/a.m4a'], 'album-1'));
   });
 
+  it('long-press и «Переименовать» меняют название трека', async () => {
+    const renameTrack = jest.fn(async () => true);
+    await renderScreen({tracks: [track]}, {renameTrack});
+
+    await fireEvent(screen.getByRole('button', {name: 'Title'}), 'longPress');
+    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', {name: 'Переименовать'}));
+    await waitFor(() => expect(screen.getByText('Переименовать трек')).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByLabelText('Название трека'), '  Новое  ');
+    await fireEvent.press(screen.getByRole('button', {name: 'Сохранить'}));
+
+    await waitFor(() => expect(renameTrack).toHaveBeenCalledWith('/a.m4a', 'Новое'));
+  });
+
   it('long-press и «Удалить» подтверждают удаление с устройства', async () => {
     const remove = jest.fn(async () => {});
     await renderScreen({tracks: [track]}, {deleteLibraryTracks: remove});

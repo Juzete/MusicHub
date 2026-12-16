@@ -70,4 +70,46 @@ describe('AddTrackSheet', () => {
     fireEvent.press(screen.getByText('Отмена'));
     expect(cancel).toHaveBeenCalled();
   });
+
+  it('передаёт необязательное название вместе со ссылкой', async () => {
+    const {services} = createTestServices();
+    const resolveLink = jest.fn(async () => {});
+    services.importer = {...services.importer, resolveLink};
+
+    await renderWithServices(
+      <AddTrackSheet onClose={() => {}} onOpenCookies={() => {}} />,
+      services,
+    );
+
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('https://...'),
+      ' https://vm.tiktok.com/ZMabc/ ',
+    );
+    await fireEvent.changeText(screen.getByLabelText('Название трека'), '  Мой трек  ');
+    const button = screen.getByRole('button', {name: 'Добавить'});
+    expect(button).toBeEnabled();
+    await fireEvent.press(button);
+
+    expect(resolveLink).toHaveBeenCalledWith('https://vm.tiktok.com/ZMabc/', 'Мой трек');
+    expect(screen.getByLabelText('Название трека').props.value).toBe('');
+  });
+
+  it('без названия импорт получает undefined', async () => {
+    const {services} = createTestServices();
+    const resolveLink = jest.fn(async () => {});
+    services.importer = {...services.importer, resolveLink};
+
+    await renderWithServices(
+      <AddTrackSheet onClose={() => {}} onOpenCookies={() => {}} />,
+      services,
+    );
+
+    await fireEvent.changeText(screen.getByPlaceholderText('https://...'), 'https://youtube.com/x');
+    const button = screen.getByRole('button', {name: 'Добавить'});
+    expect(button).toBeEnabled();
+    await fireEvent.press(button);
+
+    expect(resolveLink).toHaveBeenCalledWith('https://youtube.com/x', undefined);
+    expect(screen.getByPlaceholderText('https://...').props.value).toBe('');
+  });
 });

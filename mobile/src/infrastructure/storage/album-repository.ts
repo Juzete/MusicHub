@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS tracks (
   cover_path TEXT,
   cover_color TEXT,
   source TEXT,
+  source_url TEXT,
   created_at_ms INTEGER NOT NULL DEFAULT 0
 )
 `;
@@ -64,8 +65,8 @@ CREATE TABLE IF NOT EXISTS album_tracks (
 const INSERT_TRACK = `
 INSERT OR REPLACE INTO tracks
   (path, title, duration_ms, eq_preset, eq_low, eq_mid, eq_high, trim_start_ms, trim_end_ms,
-   cover_path, cover_color, source, created_at_ms)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+   cover_path, cover_color, source, source_url, created_at_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
 const UPSERT_ALBUM = `
@@ -86,6 +87,7 @@ type TrackRow = {
   cover_path: string | null;
   cover_color: string | null;
   source: string | null;
+  source_url: string | null;
   created_at_ms: number;
 };
 
@@ -116,6 +118,7 @@ function toTrack(row: TrackRow): Track {
     coverPath: row.cover_path ?? undefined,
     coverColor: row.cover_color ?? undefined,
     source: sourceOf(row.source),
+    sourceUrl: row.source_url ?? undefined,
     createdAtMs: row.created_at_ms,
   };
 }
@@ -141,7 +144,17 @@ export function createAlbumRepository(db: AlbumDatabase, kv: KeyValueStore): Sto
         db.execute(CREATE_TRACKS),
         db.execute(CREATE_ALBUMS),
         db.execute(CREATE_ALBUM_TRACKS),
-      ]).then(() => undefined);
+      ])
+        .then(async () => {
+          // Existing installs have the old `tracks` table: add the new column in place instead of
+          // dropping the library. `CREATE TABLE IF NOT EXISTS` does not alter an existing table.
+          const columns = await db.execute('PRAGMA table_info(tracks)');
+          const hasSourceUrl = columns.rows.some(row => String(row.name) === 'source_url');
+          if (!hasSourceUrl) {
+            await db.execute('ALTER TABLE tracks ADD COLUMN source_url TEXT');
+          }
+        })
+        .then(() => undefined);
     return schema;
   };
 
@@ -174,6 +187,7 @@ export function createAlbumRepository(db: AlbumDatabase, kv: KeyValueStore): Sto
             track.coverPath ?? null,
             track.coverColor ?? null,
             track.source ?? null,
+            track.sourceUrl ?? null,
             track.createdAtMs ?? 0,
           ],
         ]);
@@ -196,6 +210,14 @@ export function createAlbumRepository(db: AlbumDatabase, kv: KeyValueStore): Sto
         album.coverPath ?? null,
         album.coverColor ?? null,
         album.createdAtMs ?? 0,
+      ]);
+    },
+
+    async deleteAlbum(albumId) {
+      await ensureSchema();
+      await db.executeBatch([
+        ['DELETE FROM album_tracks WHERE album_id = ?', [albumId]],
+        ['DELETE FROM albums WHERE id = ?', [albumId]],
       ]);
     },
 

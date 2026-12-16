@@ -15,6 +15,7 @@ export function ConfirmDeleteSheet({
   onSecondary,
   onClose,
   onDelete,
+  deleteLabel = 'Удалить с устройства',
 }: {
   title: string;
   hint: string;
@@ -23,6 +24,8 @@ export function ConfirmDeleteSheet({
   onSecondary?: () => void;
   onClose: () => void;
   onDelete: () => void;
+  /** Подпись разрушительного действия; по умолчанию — удаление файлов с устройства. */
+  deleteLabel?: string;
 }) {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -40,7 +43,7 @@ export function ConfirmDeleteSheet({
             {secondaryLabel && onSecondary ? (
               <DialogButton label={secondaryLabel} onPress={onSecondary} />
             ) : null}
-            <DialogButton label="Удалить с устройства" tone="danger" onPress={onDelete} />
+            <DialogButton label={deleteLabel} tone="danger" onPress={onDelete} />
             <DialogButton label="Отмена" tone="ghost" onPress={onClose} />
           </View>
         </View>

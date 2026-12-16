@@ -9,6 +9,9 @@ import {StatusText} from '../../components/StatusText';
 import {CoverArt} from '../../components/CoverArt';
 import {ConfirmDeleteSheet} from '../../components/ConfirmDeleteSheet';
 import {PlayerBar} from '../player/PlayerBar';
+import {RenameTrackSheet} from '../rename-track/RenameTrackSheet';
+import {RenameAlbumSheet} from '../rename-album/RenameAlbumSheet';
+import {AlbumActionsSheet} from './AlbumActionsSheet';
 
 const ROW_HEIGHT = 64;
 
@@ -42,6 +45,10 @@ export function AlbumScreen({
 
   const [selected, setSelected] = useState<number[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<{path: string; title: string} | null>(null);
+  const [albumMenuOpen, setAlbumMenuOpen] = useState(false);
+  const [albumRenameOpen, setAlbumRenameOpen] = useState(false);
+  const [albumDeleteOpen, setAlbumDeleteOpen] = useState(false);
   const selectionMode = selected.length > 0;
 
   const toggleSelection = (index: number) => {
@@ -84,6 +91,56 @@ export function AlbumScreen({
     onOpenTrack(index);
   };
 
+  const startRename = () => {
+    const track = queue[selected[0]];
+    if (!track) {
+      return;
+    }
+    setRenameTarget({path: track.path, title: track.title});
+    setSelected([]);
+  };
+
+  const renameTrack = async (title: string) => {
+    if (!renameTarget) {
+      return;
+    }
+    const path = renameTarget.path;
+    setRenameTarget(null);
+    await playback.renameTrack(path, title);
+  };
+
+  const startAlbumRename = () => {
+    setAlbumMenuOpen(false);
+    setAlbumRenameOpen(true);
+  };
+
+  const renameAlbum = async (title: string) => {
+    if (!album) {
+      return;
+    }
+    setAlbumRenameOpen(false);
+    await playback.renameAlbum(album.id, title);
+  };
+
+  const changeAlbumCover = async () => {
+    if (!album) {
+      return;
+    }
+    setAlbumMenuOpen(false);
+    await playback.changeAlbumCover(album.id);
+  };
+
+  const deleteAlbumFromDevice = async () => {
+    if (!album) {
+      return;
+    }
+    setAlbumDeleteOpen(false);
+    const removed = await playback.deleteAlbum(album.id);
+    if (removed) {
+      onBack();
+    }
+  };
+
   return (
     <Screen>
       <View style={styles.header}>
@@ -117,6 +174,17 @@ export function AlbumScreen({
         >
           <Text style={styles.searchLabel}>🔍</Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Действия с альбомом"
+          onPress={() => {
+            setSelected([]);
+            setAlbumMenuOpen(true);
+          }}
+          style={styles.searchButton}
+        >
+          <Text style={styles.searchLabel}>⋯</Text>
+        </Pressable>
       </View>
 
       {selectionMode ? (
@@ -124,14 +192,24 @@ export function AlbumScreen({
           <Text style={styles.selectionTitle}>Выбрано: {selected.length}</Text>
           <View style={styles.selectionActions}>
             {selected.length === 1 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Настроить"
-                onPress={editSelected}
-                style={styles.selectionButton}
-              >
-                <Text style={styles.selectionLabel}>Настроить</Text>
-              </Pressable>
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Настроить"
+                  onPress={editSelected}
+                  style={styles.selectionButton}
+                >
+                  <Text style={styles.selectionLabel}>Настроить</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Переименовать"
+                  onPress={startRename}
+                  style={styles.selectionButton}
+                >
+                  <Text style={styles.selectionLabel}>Переименовать</Text>
+                </Pressable>
+              </>
             ) : null}
             <Pressable
               accessibilityRole="button"
@@ -199,6 +277,45 @@ export function AlbumScreen({
           onSecondary={removeFromAlbum}
           onDelete={deleteFromDevice}
           onClose={() => setConfirmOpen(false)}
+        />
+      ) : null}
+
+      {renameTarget ? (
+        <RenameTrackSheet
+          title={renameTarget.title}
+          onClose={() => setRenameTarget(null)}
+          onRename={renameTrack}
+        />
+      ) : null}
+
+      {albumMenuOpen && album ? (
+        <AlbumActionsSheet
+          albumTitle={album.title}
+          onClose={() => setAlbumMenuOpen(false)}
+          onRename={startAlbumRename}
+          onChangeCover={changeAlbumCover}
+          onDelete={() => {
+            setAlbumMenuOpen(false);
+            setAlbumDeleteOpen(true);
+          }}
+        />
+      ) : null}
+
+      {albumRenameOpen && album ? (
+        <RenameAlbumSheet
+          title={album.title}
+          onClose={() => setAlbumRenameOpen(false)}
+          onRename={renameAlbum}
+        />
+      ) : null}
+
+      {albumDeleteOpen && album ? (
+        <ConfirmDeleteSheet
+          title="Удалить альбом?"
+          hint="Треки останутся в библиотеке. Удаляется только сам альбом и его порядок."
+          deleteLabel="Удалить альбом"
+          onDelete={deleteAlbumFromDevice}
+          onClose={() => setAlbumDeleteOpen(false)}
         />
       ) : null}
     </Screen>
@@ -310,20 +427,22 @@ const styles = StyleSheet.create({
   },
   playAlbumLabel: {color: colors.textPrimary, fontSize: typography.label, fontWeight: '600'},
   selectionBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 16,
     paddingTop: 10,
   },
   selectionTitle: {color: colors.textPrimary, fontSize: typography.label, fontWeight: '600'},
-  selectionActions: {flexDirection: 'row', gap: 8},
+  selectionActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
   selectionButton: {
     backgroundColor: colors.control,
     borderRadius: 10,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
   },
   dangerButton: {backgroundColor: colors.danger},
   selectionLabel: {color: colors.textPrimary, fontSize: typography.caption},

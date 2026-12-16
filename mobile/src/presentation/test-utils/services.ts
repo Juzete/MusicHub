@@ -10,11 +10,15 @@ import type {AppServices} from '../../app/providers';
 
 const playback: PlaybackUseCases = {
   addTrack: async () => 'added',
+  renameTrack: async () => true,
   addLibraryTrackToAlbum: async () => null,
   addTracksToAlbum: async () => {},
   deleteLibraryTracks: async () => {},
   restore: async () => {},
   createAlbum: async () => 'album-test',
+  renameAlbum: async () => true,
+  changeAlbumCover: async () => true,
+  deleteAlbum: async () => true,
   openAlbum: async () => {},
   playTrack: async () => null,
   playTrackAt: async () => {},

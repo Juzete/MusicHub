@@ -1,4 +1,5 @@
 import type {Album, Track} from '../../domain/album/types';
+import type {AlbumCoverPort} from '../../ports/album-cover-port';
 import type {
   EqPatch,
   EqState,
@@ -88,6 +89,7 @@ function fakeStorage(overrides: Partial<StoragePort> = {}): StoragePort {
     saveTracks: async () => {},
     loadAlbums: async () => [],
     saveAlbum: async () => {},
+    deleteAlbum: async () => {},
     loadAlbumTracks: async () => [],
     saveAlbumTracks: async () => {},
     loadAlbumCounts: async () => ({}),
@@ -100,6 +102,17 @@ function fakeStorage(overrides: Partial<StoragePort> = {}): StoragePort {
     savePosition: () => {},
   };
   return {...base, ...overrides};
+}
+
+function fakeAlbumCover(overrides: Partial<AlbumCoverPort> = {}): AlbumCoverPort {
+  return {
+    available: true,
+    pick: jest.fn(async () => ({
+      path: '/covers/album-cover-album-1-2.jpg',
+      color: '#112233',
+    })),
+    ...overrides,
+  };
 }
 
 describe('createPlayerStore', () => {
@@ -187,6 +200,97 @@ describe('createPlayerUseCases', () => {
     expect(saveAlbumTracks).not.toHaveBeenCalled();
   });
 
+  it('renameTrack обновляет библиотеку, очередь, плеер и синхронизирует натив', async () => {
+    const store = createPlayerStore();
+    const second: Track = {...track, path: '/b.m4a', title: 'B'};
+    const playerAtSecond: PlayerState = {...playerState, index: 1, title: 'B'};
+    store.set({
+      tracks: [track, second],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      playingAlbumId: 'album-1',
+      queue: [track, second],
+      playingTracks: [track, second],
+      player: playerAtSecond,
+    });
+    const saveTracks = jest.fn(async (_tracks: Track[]) => {});
+    const syncQueue = jest.fn(async (tracks: Track[]) => ({
+      ...playerAtSecond,
+      title: tracks[1].title,
+    }));
+    const port = fakePort({syncQueue});
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({saveTracks}),
+    });
+
+    await expect(useCases.renameTrack('/b.m4a', '  Новое имя  ')).resolves.toBe(true);
+
+    expect(store.getState().tracks[1].title).toBe('Новое имя');
+    expect(store.getState().queue[1].title).toBe('Новое имя');
+    expect(store.getState().playingTracks[1].title).toBe('Новое имя');
+    expect(store.getState().player?.title).toBe('Новое имя');
+    expect(store.getState().status).toBe('Переименовано: Новое имя');
+    expect(saveTracks).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({path: '/b.m4a', title: 'Новое имя'})]),
+    );
+    expect(syncQueue).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({path: '/b.m4a', title: 'Новое имя'})]),
+    );
+  });
+
+  it('renameTrack без воспроизведения не трогает нативную очередь', async () => {
+    const store = createPlayerStore();
+    store.set({
+      tracks: [track],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      queue: [track],
+      playingTracks: [],
+    });
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await expect(useCases.renameTrack('/a.m4a', 'Новое имя')).resolves.toBe(true);
+
+    expect(store.getState().tracks[0].title).toBe('Новое имя');
+    expect(store.getState().queue[0].title).toBe('Новое имя');
+    expect(port.syncQueue).not.toHaveBeenCalled();
+  });
+
+  it('renameTrack разрешает одинаковые названия у разных треков', async () => {
+    const store = createPlayerStore();
+    const second: Track = {...track, path: '/b.m4a', title: 'B'};
+    store.set({tracks: [track, second]});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage(),
+    });
+
+    await useCases.renameTrack('/a.m4a', 'B');
+
+    expect(store.getState().tracks.map(item => item.title)).toEqual(['B', 'B']);
+    expect(store.getState().tracks.map(item => item.path)).toEqual(['/a.m4a', '/b.m4a']);
+  });
+
+  it('renameTrack не принимает пустое название и неизвестный путь', async () => {
+    const store = createPlayerStore();
+    store.set({tracks: [track]});
+    const saveTracks = jest.fn(async () => {});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({saveTracks}),
+    });
+
+    await expect(useCases.renameTrack('/a.m4a', '   ')).resolves.toBe(false);
+    await expect(useCases.renameTrack('/missing.m4a', 'Имя')).resolves.toBe(false);
+    expect(store.getState().tracks[0].title).toBe('A');
+    expect(saveTracks).not.toHaveBeenCalled();
+  });
+
   it('createAlbum добавляет альбом, делает его текущим и открывает пустым', async () => {
     const store = createPlayerStore();
     const port = fakePort();
@@ -199,6 +303,176 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().currentAlbumId).toBe(store.getState().albums[0].id);
     expect(store.getState().queue).toEqual([]);
     expect(port.setQueue).not.toHaveBeenCalled();
+  });
+
+  it('renameAlbum меняет название и сохраняет альбом', async () => {
+    const store = createPlayerStore();
+    store.set({albums: [album]});
+    const saveAlbum = jest.fn(async (_album: Album) => {});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({saveAlbum}),
+    });
+
+    await expect(useCases.renameAlbum('album-1', '  Новое имя  ')).resolves.toBe(true);
+
+    expect(store.getState().albums[0].title).toBe('Новое имя');
+    expect(store.getState().status).toBe('Альбом переименован: Новое имя');
+    expect(saveAlbum).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'album-1', title: 'Новое имя'}),
+    );
+  });
+
+  it('renameAlbum отклоняет пустое название и неизвестный альбом', async () => {
+    const store = createPlayerStore();
+    store.set({albums: [album]});
+    const saveAlbum = jest.fn(async () => {});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({saveAlbum}),
+    });
+
+    await expect(useCases.renameAlbum('album-1', '   ')).resolves.toBe(false);
+    await expect(useCases.renameAlbum('missing', 'Имя')).resolves.toBe(false);
+    expect(store.getState().albums[0].title).toBe('Мой альбом');
+    expect(saveAlbum).not.toHaveBeenCalled();
+  });
+
+  it('changeAlbumCover сохраняет выбранную обложку и убирает старый файл', async () => {
+    const store = createPlayerStore();
+    store.set({
+      albums: [
+        {
+          ...album,
+          coverPath: '/covers/album-cover-album-1-1.jpg',
+          coverColor: '#000000',
+        },
+      ],
+    });
+    const saveAlbum = jest.fn(async (_album: Album) => {});
+    const files = {delete: jest.fn(async (_paths: string[]) => {})};
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({saveAlbum}),
+      files,
+      albumCover: fakeAlbumCover(),
+    });
+
+    await expect(useCases.changeAlbumCover('album-1')).resolves.toBe(true);
+
+    expect(store.getState().albums[0].coverPath).toBe('/covers/album-cover-album-1-2.jpg');
+    expect(store.getState().albums[0].coverColor).toBe('#112233');
+    expect(store.getState().status).toBe('Обложка обновлена');
+    expect(saveAlbum).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'album-1',
+        coverPath: '/covers/album-cover-album-1-2.jpg',
+        coverColor: '#112233',
+      }),
+    );
+    expect(files.delete).toHaveBeenCalledWith(['/covers/album-cover-album-1-1.jpg']);
+  });
+
+  it('changeAlbumCover при отмене выбора ничего не меняет', async () => {
+    const store = createPlayerStore();
+    store.set({albums: [album]});
+    const saveAlbum = jest.fn(async () => {});
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({saveAlbum}),
+      albumCover: fakeAlbumCover({pick: jest.fn(async () => null)}),
+    });
+
+    await expect(useCases.changeAlbumCover('album-1')).resolves.toBe(false);
+    expect(store.getState().albums[0]).toEqual(album);
+    expect(saveAlbum).not.toHaveBeenCalled();
+  });
+
+  it('deleteAlbum убирает альбом, его членство и собственную обложку, не трогая треки', async () => {
+    const store = createPlayerStore();
+    const other: Album = {id: 'album-2', title: 'Другой'};
+    store.set({
+      tracks: [track],
+      albums: [{...album, coverPath: '/covers/album-cover-album-1-7.jpg'}, other],
+      albumCounts: {'album-1': 1, 'album-2': 0},
+      currentAlbumId: 'album-1',
+      playingAlbumId: 'album-1',
+      queue: [track],
+      playingTracks: [track],
+    });
+    const deleteAlbum = jest.fn(async (_albumId: string) => {});
+    const files = {delete: jest.fn(async (_paths: string[]) => {})};
+    const port = fakePort();
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({
+        deleteAlbum,
+        loadAlbumTracks: async albumId => (albumId === 'album-2' ? [track.path] : []),
+      }),
+      files,
+    });
+
+    await expect(useCases.deleteAlbum('album-1')).resolves.toBe(true);
+
+    expect(deleteAlbum).toHaveBeenCalledWith('album-1');
+    expect(store.getState().albums).toEqual([other]);
+    expect(store.getState().albumCounts).toEqual({'album-2': 0});
+    expect(store.getState().tracks).toEqual([track]);
+    expect(store.getState().currentAlbumId).toBe('album-2');
+    expect(store.getState().queue).toEqual([track]);
+    expect(store.getState().playingAlbumId).toBeNull();
+    expect(store.getState().playingTracks).toEqual([]);
+    expect(port.setQueue).toHaveBeenCalledWith([]);
+    expect(files.delete).toHaveBeenCalledWith(['/covers/album-cover-album-1-7.jpg']);
+  });
+
+  it('deleteAlbum последнего альбома оставляет пустое состояние', async () => {
+    const store = createPlayerStore();
+    store.set({
+      albums: [album],
+      albumCounts: {'album-1': 1},
+      currentAlbumId: 'album-1',
+      queue: [track],
+    });
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage({
+        deleteAlbum: async () => {},
+        loadAlbumTracks: async () => [track.path],
+      }),
+    });
+
+    await useCases.deleteAlbum('album-1');
+
+    expect(store.getState().albums).toEqual([]);
+    expect(store.getState().currentAlbumId).toBeNull();
+    expect(store.getState().queue).toEqual([]);
+  });
+
+  it('restore без альбомов не создаёт альбом сам', async () => {
+    const store = createPlayerStore();
+    const port = fakePort();
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({
+        loadAlbums: async () => [],
+        loadTracks: async () => [track],
+      }),
+    });
+
+    await useCases.restore();
+
+    expect(store.getState().albums).toEqual([]);
+    expect(store.getState().tracks).toEqual([track]);
+    expect(store.getState().currentAlbumId).toBeNull();
+    expect(port.setQueue).toHaveBeenCalledWith([]);
   });
 
   it('playAlbum грузит просматриваемый альбом в плеер и играет', async () => {

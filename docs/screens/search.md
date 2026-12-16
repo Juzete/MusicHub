@@ -16,7 +16,7 @@
 | recent | пустой запрос: секция «Недавно добавленные» | RNTL: `SearchScreen.test.tsx` |
 | results | совпадения по альбомам и трекам | RNTL |
 | no-results | «Ничего не нашлось. Попробуй другое слово или фильтр» | RNTL |
-| selection | панель «Выбрано: N» + «В альбом», «Удалить», «Отмена» | RNTL |
+| selection | панель «Выбрано: N» + «В альбом», «Удалить», «Отмена»; для одного — «Переименовать» | RNTL |
 | picker | `AlbumPickerSheet` с подсказкой и списком альбомов | RNTL |
 | error | — (поиск локальный, ошибок нет) | — |
 
@@ -25,7 +25,8 @@
 - `store.tracks` (библиотека), `store.albums`, `store.albumCounts`.
 - `store.player` + `store.playingTracks` — чтобы пометить реально звучащий трек (▶).
 - `rankSearch` / `recentTracks` — [domain/album/search.ts](../../mobile/src/domain/album/search.ts).
-- `playback.addTracksToAlbum`, `playback.deleteLibraryTracks` — см. ADR-0016.
+- `playback.addTracksToAlbum`, `playback.deleteLibraryTracks` — см. ADR-0016;
+- `playback.renameTrack` — см. ADR-0019.
 
 ## Действия
 
@@ -33,6 +34,8 @@
 - **тап по треку** → `playTrack`: играет трек. Альбомный трек звучит из своего альбома, трек вне
   альбомов — одиночной очередью; **в альбом ничего не добавляется**, экран не меняется;
 - **long-press по треку** → выделение (один/несколько);
+- «Переименовать» (один выделенный) → `RenameTrackSheet` → `playback.renameTrack(path, title)`:
+  название меняется синхронно в библиотеке, альбомах, поиске и плеере (ADR-0019);
 - «В альбом» → пикер: подсказка «Выберите альбом…» и список альбомов; выбор добавляет все выделенные
   треки в конец выбранного альбома (без дублей);
 - «Удалить» → подтверждение `ConfirmDeleteSheet` («Выбранные треки будут удалены из библиотеки и
@@ -51,7 +54,7 @@
 ## Готовность
 
 - домен: `rankSearch`/`recentTracks` покрыты golden `testdata/golden/search.json`;
-- RNTL: recent/results/no-results, тап-играет, long-press+пикер, удаление — есть;
+- RNTL: recent/results/no-results, тап-играет, long-press+пикер, переименование, удаление — есть;
 - Maestro — не настроен.
 
 ## Связанные документы

@@ -20,17 +20,20 @@
 
 - `store.busy`, `store.cookies`;
 - `store.tracks` (библиотека) и `store.queue` (треки текущего альбома) — для секции «Из библиотеки»;
-- локальный `link`;
-- `importer` (use-cases): `resolveLink`, `readClipboard`, `clearCookies`;
+- локальные `link` и `title` (необязательное название);
+- `importer` (use-cases): `resolveLink(url, title?)`, `readClipboard`, `clearCookies`;
 - `playback.addLibraryTrackToAlbum` — добавить уже импортированный файл.
 
 ## Действия
 
 - «Из библиотеки»: тап по файлу → `playback.addLibraryTrackToAlbum` (в текущий альбом);
 - «Вставить из буфера» → `importer.readClipboard`;
-- «Добавить» → `importer.resolveLink` (TikTok — через capture/download, остальное — yt-dlp); шит
-  остаётся открытым и показывает **прогресс** (фаза + %) и «Отмена» → `importer.cancelImport`;
-- повторный импорт того же файла/ссылки не создаёт дубль — статус «Уже есть: …»;
+- «Добавить» → `importer.resolveLink(url, title?)` (TikTok — через capture/download, остальное —
+  yt-dlp); пустое название берётся из источника; шит остаётся открытым и показывает **прогресс**
+  (фаза + %) и «Отмена» → `importer.cancelImport`;
+- повторный импорт того же файла/ссылки не создаёт дубль — статус «Уже есть: …»; дубль ссылки
+  определяется по источнику (`Track.sourceUrl`, для TikTok — по id ролика), а не по названию;
+- разные треки с одинаковым названием добавляются (ADR-0018);
 - «Получить/Обновить» → маршрут `cookie-browser`;
 - «Убрать» → `importer.clearCookies`;
 - «Готово» → назад к альбому.

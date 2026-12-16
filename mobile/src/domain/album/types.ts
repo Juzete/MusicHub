@@ -19,6 +19,8 @@ export type Track = {
   coverPath?: string;
   coverColor?: string;
   source?: 'audio-file' | 'video';
+  /** Исходная ссылка импорта — идентичность для защиты от повторного добавления. */
+  sourceUrl?: string;
   createdAtMs?: number;
 };
 

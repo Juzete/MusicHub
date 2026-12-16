@@ -1,8 +1,10 @@
+import {isCustomAlbumCover} from '../../domain/album/cover';
 import {resolveAlbumTracks} from '../../domain/album/queue';
 import {moveTrack as reorderTracks} from '../../domain/album/reorder';
 import {newAlbum, type Album, type Track} from '../../domain/album/types';
 import {EQ_PRESETS, clampEq, type EqPreset} from '../../domain/eq/presets';
 import {MIN_TRIM_LENGTH_MS} from '../../domain/trim/rules';
+import type {AlbumCoverPort} from '../../ports/album-cover-port';
 import {toAppError} from '../../ports/errors';
 import type {FilesPort} from '../../ports/files-port';
 import type {EqPatch, EqState, PlayerPort, TrimPatch, TrimState} from '../../ports/player-port';
@@ -25,11 +27,13 @@ export function createPlayerUseCases({
   store,
   storage,
   files,
+  albumCover,
 }: {
   port: PlayerPort;
   store: PlayerStore;
   storage: StoragePort;
   files?: FilesPort;
+  albumCover?: AlbumCoverPort;
 }) {
   const {getState, set} = store;
 
@@ -131,6 +135,141 @@ export function createPlayerUseCases({
     return album.id;
   };
 
+  /** Меняет название альбома; плитка и шапка читают тот же объект из store. */
+  const renameAlbum = async (albumId: string, title: string): Promise<boolean> => {
+    const nextTitle = title.trim();
+    if (nextTitle.length === 0) {
+      set({status: 'Название альбома не может быть пустым'});
+      return false;
+    }
+    const album = getState().albums.find(item => item.id === albumId);
+    if (!album) {
+      set({status: 'Альбом не найден'});
+      return false;
+    }
+    if (album.title === nextTitle) {
+      return false;
+    }
+    const updated: Album = {...album, title: nextTitle};
+    set({
+      albums: getState().albums.map(item => (item.id === albumId ? updated : item)),
+      status: `Альбом переименован: ${nextTitle}`,
+    });
+    await persistAlbum(updated);
+    return true;
+  };
+
+  /** Выбирает пользовательскую обложку; старый собственный файл обложки убирается. */
+  const changeAlbumCover = async (albumId: string): Promise<boolean> => {
+    const album = getState().albums.find(item => item.id === albumId);
+    if (!album) {
+      set({status: 'Альбом не найден'});
+      return false;
+    }
+    if (!albumCover?.available) {
+      set({status: 'Выбор обложки недоступен на этом устройстве'});
+      return false;
+    }
+    try {
+      const picked = await albumCover.pick(albumId);
+      if (!picked) {
+        return false;
+      }
+      const current = getState().albums.find(item => item.id === albumId);
+      if (!current) {
+        await files?.delete([picked.path]);
+        return false;
+      }
+      const previous =
+        current.coverPath && isCustomAlbumCover(current.coverPath, albumId)
+          ? current.coverPath
+          : null;
+      const updated: Album = {
+        ...current,
+        coverPath: picked.path,
+        coverColor: picked.color ?? current.coverColor,
+      };
+      set({
+        albums: getState().albums.map(item => (item.id === albumId ? updated : item)),
+        status: 'Обложка обновлена',
+      });
+      await persistAlbum(updated);
+      if (previous) {
+        try {
+          await files?.delete([previous]);
+        } catch {
+          // The new cover is already saved; a stale old file is harmless cleanup debt.
+        }
+      }
+      return true;
+    } catch (error) {
+      set({status: `Обложка не изменилась: ${toAppError(error).message}`});
+      return false;
+    }
+  };
+
+  /**
+   * Удаляет альбом и его порядок; треки и их файлы остаются в библиотеке. Если это был
+   * открытый альбом, открывается следующий; если он играл — воспроизведение останавливается.
+   */
+  const deleteAlbum = async (albumId: string): Promise<boolean> => {
+    const {albums, currentAlbumId, playingAlbumId} = getState();
+    const album = albums.find(item => item.id === albumId);
+    if (!album) {
+      set({status: 'Альбом не найден'});
+      return false;
+    }
+    try {
+      await storage.deleteAlbum(albumId);
+    } catch (error) {
+      set({status: `Альбом не удалён: ${toAppError(error).message}`});
+      return false;
+    }
+
+    const remaining = albums.filter(item => item.id !== albumId);
+    const albumCounts = {...getState().albumCounts};
+    delete albumCounts[albumId];
+    set({
+      albums: remaining,
+      albumCounts,
+      status: `Альбом удалён: ${album.title}`,
+    });
+
+    if (album.coverPath && isCustomAlbumCover(album.coverPath, albumId)) {
+      try {
+        await files?.delete([album.coverPath]);
+      } catch {
+        // The album is already gone from the library; the file is only cleanup debt.
+      }
+    }
+
+    if (playingAlbumId === albumId) {
+      set({playingAlbumId: null, playingTracks: []});
+      if (port.available) {
+        try {
+          set({player: await port.setQueue([])});
+        } catch (error) {
+          set({status: `Альбом удалён, но плеер не остановился: ${toAppError(error).message}`});
+        }
+      } else {
+        set({player: null});
+      }
+    }
+
+    if (currentAlbumId === albumId) {
+      const next = remaining[0] ?? null;
+      if (next) {
+        storage.saveCurrentAlbumId(next.id);
+        const orderedPaths = await loadAlbumPaths(next.id);
+        const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
+        set({currentAlbumId: next.id, queue, editIndex: null, eq: null, trim: null});
+      } else {
+        set({currentAlbumId: null, queue: [], editIndex: null, eq: null, trim: null});
+      }
+    }
+    return true;
+  };
+
   const restore = async () => {
     let albums: Album[] = [];
     let tracks: Track[] = [];
@@ -146,8 +285,26 @@ export function createPlayerUseCases({
     }
     set({albums, tracks, albumCounts});
     if (albums.length === 0) {
-      await openAlbum(await ensureDefaultAlbum());
-      await loadViewedAlbumIntoPlayer();
+      // The user may have deleted every album: do not resurrect a default one behind their back.
+      // `ensureDefaultAlbum` still creates it on the next import, so tracks never become unreachable.
+      set({
+        currentAlbumId: null,
+        queue: [],
+        editIndex: null,
+        eq: null,
+        trim: null,
+        playingAlbumId: null,
+        playingTracks: [],
+      });
+      if (port.available) {
+        try {
+          set({player: await port.setQueue([])});
+        } catch {
+          set({player: null});
+        }
+      } else {
+        set({player: null});
+      }
       return;
     }
     const current = storage.loadCurrentAlbumId();
@@ -203,6 +360,52 @@ export function createPlayerUseCases({
       }
     }
     return 'added';
+  };
+
+  /**
+   * Переименовывает трек во всех проекциях: библиотека, открытый альбом, нативная очередь и
+   * показываемое плеером название. EQ/трим и путь файла не меняются, дубль строки не создаётся.
+   */
+  const renameTrack = async (path: string, title: string): Promise<boolean> => {
+    const nextTitle = title.trim();
+    if (nextTitle.length === 0) {
+      set({status: 'Название не может быть пустым'});
+      return false;
+    }
+    const {tracks, queue, playingTracks, player} = getState();
+    const track = tracks.find(item => item.path === path);
+    if (!track) {
+      set({status: 'Файл не найден в библиотеке'});
+      return false;
+    }
+    if (track.title === nextTitle) {
+      return false;
+    }
+
+    const withTitle = (items: Track[]) =>
+      items.map(item => (item.path === path ? {...item, title: nextTitle} : item));
+    const nextTracks = withTitle(tracks);
+    const nextQueue = withTitle(queue);
+    const nextPlaying = withTitle(playingTracks);
+    const playingPath = player ? playingTracks[player.index]?.path : undefined;
+    const nextPlayer = player && playingPath === path ? {...player, title: nextTitle} : player;
+
+    set({
+      tracks: nextTracks,
+      queue: nextQueue,
+      playingTracks: nextPlaying,
+      player: nextPlayer,
+      status: `Переименовано: ${nextTitle}`,
+    });
+    await persistTracks(nextTracks);
+    if (port.available && playingTracks.some(item => item.path === path)) {
+      try {
+        set({player: await port.syncQueue(nextPlaying)});
+      } catch (error) {
+        set({status: `Переименовано, но плеер не синхронизировался: ${toAppError(error).message}`});
+      }
+    }
+    return true;
   };
 
   /** Кладёт уже импортированный трек из библиотеки в просматриваемый альбом. */
@@ -684,11 +887,15 @@ export function createPlayerUseCases({
 
   return {
     addTrack,
+    renameTrack,
     addLibraryTrackToAlbum,
     addTracksToAlbum,
     deleteLibraryTracks,
     restore,
     createAlbum,
+    renameAlbum,
+    changeAlbumCover,
+    deleteAlbum,
     openAlbum,
     playTrack,
     playTrackAt,

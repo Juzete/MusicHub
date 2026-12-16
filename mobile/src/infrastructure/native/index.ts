@@ -1,4 +1,5 @@
 import {DeviceEventEmitter, NativeModules} from 'react-native';
+import {createAlbumCoverAdapter, type AlbumCoverNative} from './album-cover-adapter';
 import {createCookieAdapter, type CookieNative} from './cookie-adapter';
 import type {EventEmitterLike} from './events';
 import {createFilesAdapter} from './files-adapter';
@@ -18,6 +19,7 @@ type NativeShape = {
   WebCapture?: ImportNative['WebCapture'];
   ShareImport?: ShareNative;
   CookieHarvester?: CookieNative;
+  AlbumCoverPicker?: AlbumCoverNative;
 };
 
 const native = NativeModules as unknown as NativeShape;
@@ -41,6 +43,7 @@ export const importPort = createImportAdapter(
 );
 export const sharePort = createShareAdapter(native.ShareImport, events);
 export const cookiePort = createCookieAdapter(native.CookieHarvester);
+export const albumCoverPort = createAlbumCoverAdapter(native.AlbumCoverPicker);
 export const filesPort = createFilesAdapter(
   native.AudioImport ? {deleteFiles: paths => native.AudioImport!.deleteFiles(paths)} : undefined,
 );

@@ -6,6 +6,7 @@ import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
+import com.juzetemusichub.albumcover.AlbumCoverPickerPackage
 import com.juzetemusichub.audio.AudioImportPackage
 import com.juzetemusichub.capture.WebCapturePackage
 import com.juzetemusichub.link.CookieHarvesterPackage
@@ -20,6 +21,7 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
+          add(AlbumCoverPickerPackage())
           add(AudioImportPackage())
           add(PlayerPackage())
           add(SharePackage())

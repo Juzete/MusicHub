@@ -13,3 +13,12 @@ export function fallbackColor(seed: string): string {
   }
   return TINTS[hash % TINTS.length];
 }
+
+/**
+ * Пользовательская обложка альбома лежит рядом с кадрами треков, но с отдельным префиксом:
+ * удаляя альбом, её файл можно убрать, не задев обложки треков.
+ */
+export function isCustomAlbumCover(path: string, albumId: string): boolean {
+  const name = path.split(/[\\/]/).pop() ?? '';
+  return name.startsWith(`album-cover-${albumId}-`);
+}

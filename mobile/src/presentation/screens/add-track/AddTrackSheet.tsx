@@ -27,6 +27,7 @@ export function AddTrackSheet({
   const {busy, cookies, tracks, queue, importProgress, importPhase, status} = useAppState();
   const {importer, playback} = useAppServices();
   const [link, setLink] = useState('');
+  const [title, setTitle] = useState('');
 
   const inAlbum = new Set(queue.map(track => track.path));
   const library = tracks.filter(track => !inAlbum.has(track.path)).slice(0, 12);
@@ -38,14 +39,16 @@ export function AddTrackSheet({
     }
   };
 
-  const add = async () => {
+  const add = () => {
     const url = link.trim();
     if (url.length === 0) {
       return;
     }
+    const requestedTitle = title.trim();
     setLink('');
+    setTitle('');
     // Keep the sheet open: it is also the place where progress and «Отмена» live.
-    await importer.resolveLink(url);
+    importer.resolveLink(url, requestedTitle || undefined);
   };
 
   return (
@@ -98,6 +101,16 @@ export function AddTrackSheet({
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
+      />
+      <Text style={styles.label}>Название (необязательно)</Text>
+      <TextInput
+        value={title}
+        onChangeText={setTitle}
+        placeholder="Как назвать трек"
+        placeholderTextColor={colors.textPlaceholder}
+        accessibilityLabel="Название трека"
+        style={styles.input}
+        editable={!busy}
       />
       <View style={styles.buttonRow}>
         <WideButton label="Вставить из буфера" onPress={paste} />
