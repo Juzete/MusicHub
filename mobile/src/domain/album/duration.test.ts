@@ -20,6 +20,7 @@ const base: Track = {
   durationMs: 0,
   eqPreset: 'flat',
   eqLow: 0,
+  eqLowMid: 0,
   eqMid: 0,
   eqHigh: 0,
 };

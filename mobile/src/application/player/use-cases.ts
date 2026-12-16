@@ -9,6 +9,7 @@ import {toAppError} from '../../ports/errors';
 import type {FilesPort} from '../../ports/files-port';
 import type {EqPatch, EqState, PlayerPort, TrimPatch, TrimState} from '../../ports/player-port';
 import type {StoragePort} from '../../ports/storage-port';
+import type {WaveformPort} from '../../ports/waveform-port';
 import type {PlayerStore} from './player-store';
 
 export type PlaybackUseCases = ReturnType<typeof createPlayerUseCases>;
@@ -28,12 +29,14 @@ export function createPlayerUseCases({
   storage,
   files,
   albumCover,
+  waveform,
 }: {
   port: PlayerPort;
   store: PlayerStore;
   storage: StoragePort;
   files?: FilesPort;
   albumCover?: AlbumCoverPort;
+  waveform?: WaveformPort;
 }) {
   const {getState, set} = store;
 
@@ -731,6 +734,57 @@ export function createPlayerUseCases({
   };
 
   /** Редактор трека работает по Track из SQLite, поэтому не требует, чтобы альбом играл. */
+  const WAVEFORM_BUCKETS = 160;
+  const waveformCache = new Map<string, number[]>();
+  let waveformRequest = 0;
+
+  const loadWaveform = (path: string) => {
+    const cached = waveformCache.get(path);
+    if (cached) {
+      set({waveform: {path, peaks: cached, loading: false, error: false}});
+      return;
+    }
+    const request = ++waveformRequest;
+    set({waveform: {path, peaks: [], loading: true, error: false}});
+    if (!waveform?.available) {
+      set({waveform: {path, peaks: [], loading: false, error: true}});
+      return;
+    }
+    waveform
+      .peaks(path, WAVEFORM_BUCKETS)
+      .then(peaks => {
+        if (request !== waveformRequest) {
+          return;
+        }
+        const current = getState().waveform;
+        if (!current || current.path !== path) {
+          return;
+        }
+        if (peaks.length === 0) {
+          set({waveform: {path, peaks: [], loading: false, error: true}});
+          return;
+        }
+        waveformCache.set(path, peaks);
+        if (waveformCache.size > 8) {
+          const oldest = waveformCache.keys().next().value;
+          if (oldest) {
+            waveformCache.delete(oldest);
+          }
+        }
+        set({waveform: {path, peaks, loading: false, error: false}});
+      })
+      .catch(() => {
+        if (request !== waveformRequest) {
+          return;
+        }
+        const current = getState().waveform;
+        if (!current || current.path !== path) {
+          return;
+        }
+        set({waveform: {path, peaks: [], loading: false, error: true}});
+      });
+  };
+
   const openTrackEditor = (index: number) => {
     const track = getState().queue[index];
     if (!track) {
@@ -746,9 +800,10 @@ export function createPlayerUseCases({
         index,
         isCurrent,
         available: true,
-        bands: 3,
+        bands: 4,
         preset: track.eqPreset,
         low: track.eqLow,
+        lowMid: track.eqLowMid,
         mid: track.eqMid,
         high: track.eqHigh,
       },
@@ -760,13 +815,56 @@ export function createPlayerUseCases({
         effectiveMs: Math.max(0, endMs - startMs),
         isCurrent,
       },
+      previewIndex: null,
     });
+    loadWaveform(track.path);
   };
 
-  const closeTrackEditor = () => set({editIndex: null, eq: null, trim: null});
+  const closeTrackEditor = async () => {
+    waveformRequest += 1;
+    const {previewIndex} = getState();
+    set({
+      editIndex: null,
+      eq: null,
+      trim: null,
+      waveform: null,
+      previewIndex: null,
+    });
+    if (previewIndex !== null && port.available) {
+      try {
+        set({player: await port.endPreview()});
+      } catch {
+        // The editor still closes; the native queue may already be gone.
+      }
+    }
+  };
 
-  const applyEq = async (patch: EqPatch) => {
-    const {editIndex, queue, tracks} = getState();
+  /** Начинает прослушивание трека из редактора с произвольной позиции. */
+  const previewTrackAt = async (index: number, positionMs: number) => {
+    const {currentAlbumId, queue, playingAlbumId} = getState();
+    if (!port.available || currentAlbumId === null || queue.length === 0) {
+      return;
+    }
+    const target = Math.max(0, Math.min(index, queue.length - 1));
+    try {
+      if (playingAlbumId !== currentAlbumId) {
+        set({
+          player: await port.setQueue(queue),
+          playingTracks: queue,
+          playingAlbumId: currentAlbumId,
+        });
+      }
+      set({
+        player: await port.previewAt(target, Math.max(0, positionMs)),
+        previewIndex: target,
+      });
+    } catch (error) {
+      set({status: `Не прослушать: ${toAppError(error).message}`});
+    }
+  };
+
+  const applyEq = async (patch: EqPatch, options: {commit?: boolean} = {}) => {
+    const {editIndex, queue, tracks, playingTracks} = getState();
     if (editIndex === null) {
       return;
     }
@@ -776,6 +874,7 @@ export function createPlayerUseCases({
     }
     let preset = track.eqPreset;
     let low = track.eqLow;
+    let lowMid = track.eqLowMid;
     let mid = track.eqMid;
     let high = track.eqHigh;
     if (patch.preset) {
@@ -783,12 +882,17 @@ export function createPlayerUseCases({
       if (values) {
         preset = values.preset;
         low = values.low;
+        lowMid = values.lowMid;
         mid = values.mid;
         high = values.high;
       }
     }
     if (patch.low !== undefined) {
       low = clampEq(patch.low);
+      preset = 'custom';
+    }
+    if (patch.lowMid !== undefined) {
+      lowMid = clampEq(patch.lowMid);
       preset = 'custom';
     }
     if (patch.mid !== undefined) {
@@ -803,24 +907,29 @@ export function createPlayerUseCases({
       index: editIndex,
       isCurrent: isPlayingViewedAlbum() && getState().player?.index === editIndex,
       available: true,
-      bands: 3,
+      bands: 4,
       preset,
       low,
+      lowMid,
       mid,
       high,
     };
-    set({eq});
-    const edited = {eqPreset: preset, eqLow: low, eqMid: mid, eqHigh: high};
+    const edited = {eqPreset: preset, eqLow: low, eqLowMid: lowMid, eqMid: mid, eqHigh: high};
     const nextQueue = queue.map((item, i) => (i === editIndex ? {...item, ...edited} : item));
     const nextTracks = tracks.map(item => (item.path === track.path ? {...item, ...edited} : item));
-    set({queue: nextQueue, tracks: nextTracks});
-    await persistTracks(nextTracks);
+    const nextPlaying = playingTracks.map(item =>
+      item.path === track.path ? {...item, ...edited} : item,
+    );
+    set({eq, queue: nextQueue, tracks: nextTracks, playingTracks: nextPlaying});
+    if (options.commit !== false) {
+      await persistTracks(nextTracks);
+    }
     if (port.available && isPlayingViewedAlbum()) {
       try {
         if (patch.preset) {
           await port.setEq(editIndex, {preset});
         } else {
-          await port.setEq(editIndex, {low, mid, high});
+          await port.setEq(editIndex, {low, lowMid, mid, high});
         }
       } catch {
         // Audible application is best-effort; the Track stays the source of truth.
@@ -829,7 +938,7 @@ export function createPlayerUseCases({
   };
 
   const applyTrim = async (patch: TrimPatch) => {
-    const {editIndex, queue, tracks} = getState();
+    const {editIndex, queue, tracks, playingTracks} = getState();
     if (editIndex === null) {
       return;
     }
@@ -838,17 +947,18 @@ export function createPlayerUseCases({
       return;
     }
     const durationMs = track.durationMs;
+    const minLength = Math.min(MIN_TRIM_LENGTH_MS, durationMs);
     let startMs = Math.max(0, Math.min(durationMs, patch.startMs ?? track.trimStartMs ?? 0));
     let endMs =
       patch.endMs ?? (track.trimEndMs && track.trimEndMs > 0 ? track.trimEndMs : durationMs);
     if (endMs <= 0 || endMs > durationMs) {
       endMs = durationMs;
     }
-    if (endMs - startMs < MIN_TRIM_LENGTH_MS) {
+    if (endMs - startMs < minLength) {
       if (patch.startMs !== undefined) {
-        startMs = Math.max(0, endMs - MIN_TRIM_LENGTH_MS);
+        startMs = Math.max(0, endMs - minLength);
       } else {
-        endMs = Math.min(durationMs, startMs + MIN_TRIM_LENGTH_MS);
+        endMs = Math.min(durationMs, startMs + minLength);
       }
     }
     const trim: TrimState = {
@@ -859,11 +969,18 @@ export function createPlayerUseCases({
       effectiveMs: Math.max(0, endMs - startMs),
       isCurrent: isPlayingViewedAlbum() && getState().player?.index === editIndex,
     };
-    set({trim});
     const edited = {trimStartMs: startMs, trimEndMs: endMs};
     const nextQueue = queue.map((item, i) => (i === editIndex ? {...item, ...edited} : item));
     const nextTracks = tracks.map(item => (item.path === track.path ? {...item, ...edited} : item));
-    set({queue: nextQueue, tracks: nextTracks});
+    const nextPlaying = playingTracks.map(item =>
+      item.path === track.path ? {...item, ...edited} : item,
+    );
+    set({
+      trim,
+      queue: nextQueue,
+      tracks: nextTracks,
+      playingTracks: nextPlaying,
+    });
     await persistTracks(nextTracks);
     if (port.available && isPlayingViewedAlbum()) {
       try {
@@ -909,6 +1026,7 @@ export function createPlayerUseCases({
     moveTrack,
     openTrackEditor,
     closeTrackEditor,
+    previewTrackAt,
     applyEq,
     applyTrim,
     attach,

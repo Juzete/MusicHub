@@ -1,8 +1,13 @@
 import {describe, expect, it} from 'vitest';
 import {
   MIN_TRIM_LENGTH_MS,
+  TRIM_HANDLE_STEP_MS,
   TRIM_STEP_MS,
+  msToRatio,
+  ratioToMs,
+  trimEndFromPosition,
   trimReset,
+  trimStartFromPosition,
   trimStepEndMinus,
   trimStepEndPlus,
   trimStepStartMinus,
@@ -64,4 +69,32 @@ describe('trimReset', () => {
       expect(trimReset(c.input.durationMs)).toEqual(c.expected);
     });
   }
+});
+
+describe('маркеры waveform', () => {
+  it('начало квантуется к 0,1 с и не подходит к концу ближе минимума', () => {
+    expect(trimStartFromPosition(1500, 10000, 10000)).toBe(1500);
+    expect(trimStartFromPosition(1549, 10000, 10000)).toBe(1500);
+    expect(trimStartFromPosition(9550, 10000, 10000)).toBe(9000);
+    expect(trimStartFromPosition(-500, 10000, 10000)).toBe(0);
+    expect(TRIM_HANDLE_STEP_MS).toBe(100);
+  });
+
+  it('конец квантуется и не отрывается от начала ближе минимума', () => {
+    expect(trimEndFromPosition(5000, 2000, 10000)).toBe(5000);
+    expect(trimEndFromPosition(2500, 2000, 10000)).toBe(3000);
+    expect(trimEndFromPosition(20000, 2000, 10000)).toBe(10000);
+  });
+
+  it('короткий трек не получает минимум длиннее себя', () => {
+    expect(trimStartFromPosition(200, 600, 600)).toBe(0);
+    expect(trimEndFromPosition(50, 0, 600)).toBe(600);
+  });
+
+  it('переводит долю ширины в миллисекунды и обратно', () => {
+    expect(ratioToMs(0.25, 10000)).toBe(2500);
+    expect(ratioToMs(2, 10000)).toBe(10000);
+    expect(msToRatio(2500, 10000)).toBe(0.25);
+    expect(msToRatio(100, 0)).toBe(0);
+  });
 });

@@ -29,6 +29,7 @@ function buildServices() {
     moveTrack: jest.fn(),
     openTrackEditor: jest.fn(),
     closeTrackEditor: jest.fn(),
+    previewTrackAt: jest.fn(),
     applyEq: jest.fn(),
     applyTrim: jest.fn(),
     attach: jest.fn(() => () => {}),

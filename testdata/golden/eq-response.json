@@ -1,0 +1,22 @@
+{
+  "rule": "eq.response",
+  "source": "log-frequency interpolation between four control bands; shared by TypeScript graph and Kotlin Equalizer mapping",
+  "bands": [
+    { "key": "low", "hz": 60 },
+    { "key": "lowMid", "hz": 250 },
+    { "key": "mid", "hz": 1000 },
+    { "key": "high", "hz": 8000 }
+  ],
+  "cases": [
+    { "gains": [9, 6, 0, 1], "frequencyHz": 20, "expected": 9 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 60, "expected": 9 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 125, "expected": 7.457093 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 250, "expected": 6 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 500, "expected": 3 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 1000, "expected": 0 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 2000, "expected": 0.333333 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 4000, "expected": 0.666667 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 8000, "expected": 1 },
+    { "gains": [9, 6, 0, 1], "frequencyHz": 16000, "expected": 1 }
+  ]
+}

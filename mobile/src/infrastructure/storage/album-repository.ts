@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS tracks (
   duration_ms INTEGER NOT NULL,
   eq_preset TEXT NOT NULL,
   eq_low INTEGER NOT NULL,
+  eq_low_mid INTEGER NOT NULL,
   eq_mid INTEGER NOT NULL,
   eq_high INTEGER NOT NULL,
   trim_start_ms INTEGER NOT NULL,
@@ -64,9 +65,9 @@ CREATE TABLE IF NOT EXISTS album_tracks (
 
 const INSERT_TRACK = `
 INSERT OR REPLACE INTO tracks
-  (path, title, duration_ms, eq_preset, eq_low, eq_mid, eq_high, trim_start_ms, trim_end_ms,
-   cover_path, cover_color, source, source_url, created_at_ms)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (path, title, duration_ms, eq_preset, eq_low, eq_low_mid, eq_mid, eq_high, trim_start_ms,
+   trim_end_ms, cover_path, cover_color, source, source_url, created_at_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
 const UPSERT_ALBUM = `
@@ -80,6 +81,7 @@ type TrackRow = {
   duration_ms: number;
   eq_preset: string;
   eq_low: number;
+  eq_low_mid: number;
   eq_mid: number;
   eq_high: number;
   trim_start_ms: number;
@@ -111,6 +113,7 @@ function toTrack(row: TrackRow): Track {
     durationMs: row.duration_ms,
     eqPreset: row.eq_preset,
     eqLow: row.eq_low,
+    eqLowMid: row.eq_low_mid,
     eqMid: row.eq_mid,
     eqHigh: row.eq_high,
     trimStartMs: row.trim_start_ms,
@@ -149,9 +152,23 @@ export function createAlbumRepository(db: AlbumDatabase, kv: KeyValueStore): Sto
           // Existing installs have the old `tracks` table: add the new column in place instead of
           // dropping the library. `CREATE TABLE IF NOT EXISTS` does not alter an existing table.
           const columns = await db.execute('PRAGMA table_info(tracks)');
-          const hasSourceUrl = columns.rows.some(row => String(row.name) === 'source_url');
-          if (!hasSourceUrl) {
+          const names = new Set(columns.rows.map(row => String(row.name)));
+          if (!names.has('source_url')) {
             await db.execute('ALTER TABLE tracks ADD COLUMN source_url TEXT');
+          }
+          if (!names.has('eq_low_mid')) {
+            await db.execute('ALTER TABLE tracks ADD COLUMN eq_low_mid INTEGER NOT NULL DEFAULT 0');
+            // 4-band model: old low controlled both ~60 and ~230 Hz. Custom tracks keep that low
+            // value in the new 250 Hz band; known presets get their new preset value.
+            await db.execute(`
+              UPDATE tracks SET eq_low_mid = CASE eq_preset
+                WHEN 'bass' THEN 6
+                WHEN 'vocal' THEN 2
+                WHEN 'flat' THEN 0
+                WHEN 'treble' THEN 0
+                ELSE eq_low
+              END
+            `);
           }
         })
         .then(() => undefined);
@@ -180,6 +197,7 @@ export function createAlbumRepository(db: AlbumDatabase, kv: KeyValueStore): Sto
             track.durationMs,
             track.eqPreset,
             track.eqLow,
+            track.eqLowMid,
             track.eqMid,
             track.eqHigh,
             track.trimStartMs ?? 0,

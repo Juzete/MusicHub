@@ -7,9 +7,10 @@ const eq: EqState = {
   index: 0,
   isCurrent: true,
   available: true,
-  bands: 3,
+  bands: 4,
   preset: 'flat',
   low: 0,
+  lowMid: 0,
   mid: 0,
   high: 0,
 };
@@ -48,6 +49,8 @@ function fakeNative(): PlayerNative {
     setTrim: jest.fn().mockResolvedValue(trim),
     restoreAt: jest.fn().mockResolvedValue(state),
     playAt: jest.fn().mockResolvedValue(state),
+    previewAt: jest.fn().mockResolvedValue(state),
+    endPreview: jest.fn().mockResolvedValue(state),
   };
 }
 

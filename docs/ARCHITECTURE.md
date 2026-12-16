@@ -116,6 +116,7 @@ mobile/src/
     share-port.ts           # SharePort (consume, clipboard)
     storage-port.ts         # StoragePort (album, настройки)
     album-cover-port.ts     # AlbumCoverPort (выбор своей обложки альбома)
+    waveform-port.ts        # WaveformPort (пики громкости для трима)
   infrastructure/
     native/
       player-adapter.ts     # обёртка NativeModules.Player, декодирование DTO, события
@@ -128,7 +129,7 @@ mobile/src/
       album/                # список альбома, пустое состояние
       player/               # плеер-бар, полноэкранный плеер (позже)
       add-track/            # добавление: ссылка / файл / cookies
-      track-editor/         # трим + эквалайзер + удаление
+      track-editor/         # вкладки: waveform-трим с preview / 4-полосный EQ с графиком
       cookie-browser/       # встроенный браузер для сбора cookies
     components/             # Stepper, Chip, Row, StatusText — переиспользуемые
     navigation/
@@ -245,7 +246,7 @@ UI **никогда** не держит копию очереди, котора�
 ```ts
 // ports/player-port.ts — DTO, общие для JS и Kotlin (ADR-0008)
 type Track = { path: string; title: string; durationMs: number;
-               eqPreset: string; eqLow: number; eqMid: number; eqHigh: number;
+               eqPreset: string; eqLow: number; eqLowMid: number; eqMid: number; eqHigh: number;
                trimStartMs?: number; trimEndMs?: number };
 type PlayerState = { index: number; title: string; isPlaying: boolean;
                      positionMs: number; queueSize: number;
@@ -294,7 +295,8 @@ UI показывает `message`, логирует `code`; строки «Ош�
 
 - `PlayerStateChanged` — после `setQueue`/`syncQueue`/`play`/`pause`/`next`/`removeTrack`/`move`/
   `restore`/`setEq`/`setTrim`/`stop`;
-- heartbeat раз в 700 мс во время проигрывания — чтобы позиция в UI обновлялась без опроса.
+- heartbeat раз в 700 мс во время проигрывания (150 мс в preview-режиме редактора, ADR-0021) —
+  чтобы позиция в UI обновлялась без опроса.
 
 `player-adapter.ts` подписан на `PlayerStateChanged` и при событии запрашивает `getState()`;
 `setInterval` из UI и адаптера удалён. `PlaybackService` оставляет чекпоинт персистентности, но не
@@ -306,7 +308,7 @@ UI показывает `message`, логирует `code`; строки «Ош�
 
 | DTO | Поля |
 |---|---|
-| `Track` | `path`, `title`, `durationMs`, `eqPreset`, `eqLow`, `eqMid`, `eqHigh`, `trimStartMs`, `trimEndMs` |
+| `Track` | `path`, `title`, `durationMs`, `eqPreset`, `eqLow`, `eqLowMid`, `eqMid`, `eqHigh`, `trimStartMs`, `trimEndMs` |
 | `PlayerState` | `index`, `title`, `isPlaying`, `positionMs`, `queueSize`, `trimStartMs`, `trimEndMs`, `effectiveDurationMs` |
 | `EqState` | `index`, `isCurrent`, `available`, `bands`, `preset`, `low`, `mid`, `high` |
 | `TrimState` | `index`, `startMs`, `endMs`, `durationMs`, `effectiveMs`, `isCurrent` |

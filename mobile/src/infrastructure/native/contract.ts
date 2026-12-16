@@ -35,6 +35,7 @@ export function decodeTrack(raw: unknown): Track {
     durationMs: number(value.durationMs),
     eqPreset: text(value.eqPreset, 'flat'),
     eqLow: number(value.eqLow),
+    eqLowMid: number(value.eqLowMid),
     eqMid: number(value.eqMid),
     eqHigh: number(value.eqHigh),
     trimStartMs: number(value.trimStartMs),
@@ -65,6 +66,7 @@ export function decodeEqState(raw: unknown): EqState {
     bands: number(value.bands),
     preset: text(value.preset, 'flat'),
     low: number(value.low),
+    lowMid: number(value.lowMid),
     mid: number(value.mid),
     high: number(value.high),
   };

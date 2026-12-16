@@ -19,6 +19,7 @@ import com.juzetemusichub.importing.ImportEvents
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * Pulls the audio track out of a video file and writes it as a standalone audio file.
@@ -176,6 +177,177 @@ class AudioImportModule(reactContext: ReactApplicationContext) :
   fun cancelImport(promise: Promise) {
     ImportControl.cancel()
     promise.resolve(null)
+  }
+
+  /**
+   * Offline waveform for the trim editor: decodes the audio file to PCM and returns `buckets`
+   * normalized peak values. Decoding runs off the bridge thread; the editor can still trim the
+   * track even if this returns an error.
+   */
+  @ReactMethod
+  fun waveform(path: String, buckets: Int, promise: Promise) {
+    if (buckets <= 0) {
+      promise.reject("BAD_BUCKETS", "Количество столбцов waveform должно быть положительным")
+      return
+    }
+    val input = File(path)
+    if (!input.isFile) {
+      promise.reject("NO_INPUT", "Файл трека не найден: $path")
+      return
+    }
+    Thread {
+      try {
+        val peaks = computeWaveform(input, buckets)
+        val result = Arguments.createArray()
+        peaks.forEach { result.pushDouble(it.toDouble()) }
+        promise.resolve(result)
+      } catch (error: Throwable) {
+        promise.reject("WAVEFORM_FAILED", error.message ?: error.javaClass.simpleName, error)
+      }
+    }.start()
+  }
+
+  private fun computeWaveform(input: File, buckets: Int): FloatArray {
+    val extractor = MediaExtractor()
+    var codec: MediaCodec? = null
+    try {
+      extractor.setDataSource(input.absolutePath)
+      var audioTrack = -1
+      var format: MediaFormat? = null
+      for (index in 0 until extractor.trackCount) {
+        val candidate = extractor.getTrackFormat(index)
+        val mime = candidate.getString(MediaFormat.KEY_MIME) ?: continue
+        if (mime.startsWith("audio/")) {
+          audioTrack = index
+          format = candidate
+          break
+        }
+      }
+      if (audioTrack < 0 || format == null) {
+        throw IllegalStateException("В файле нет аудиодорожки")
+      }
+      extractor.selectTrack(audioTrack)
+      val mime = format.getString(MediaFormat.KEY_MIME)
+        ?: throw IllegalStateException("Неизвестный формат аудио")
+      var sampleRate = formatInt(format, MediaFormat.KEY_SAMPLE_RATE, 0)
+      var channels = formatInt(format, MediaFormat.KEY_CHANNEL_COUNT, 1).coerceAtLeast(1)
+      var durationMs = when {
+        format.containsKey(MediaFormat.KEY_DURATION) ->
+          format.getLong(MediaFormat.KEY_DURATION) / 1000
+        else -> 0
+      }
+      if (durationMs <= 0) {
+        durationMs = readDurationMs(input)
+      }
+      if (durationMs <= 0) {
+        throw IllegalStateException("Не удалось определить длительность аудио")
+      }
+
+      val decoder = MediaCodec.createDecoderByType(mime)
+      codec = decoder
+      decoder.configure(format, null, null, 0)
+      decoder.start()
+      val info = MediaCodec.BufferInfo()
+      val peaks = FloatArray(buckets)
+      var inputDone = false
+      var outputDone = false
+      var decodedFrames = 0L
+      var totalFrames = 0L
+
+      fun recomputeTotal() {
+        if (sampleRate > 0 && durationMs > 0) {
+          totalFrames = sampleRate.toLong() * durationMs / 1000L
+        }
+      }
+      recomputeTotal()
+
+      while (!outputDone) {
+        if (!inputDone) {
+          val inIndex = decoder.dequeueInputBuffer(10_000)
+          if (inIndex >= 0) {
+            val inputBuffer = decoder.getInputBuffer(inIndex)
+            if (inputBuffer == null) {
+              inputDone = true
+            } else {
+              val sampleSize = extractor.readSampleData(inputBuffer, 0)
+              if (sampleSize < 0) {
+                decoder.queueInputBuffer(
+                  inIndex,
+                  0,
+                  0,
+                  0,
+                  MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                )
+                inputDone = true
+              } else {
+                decoder.queueInputBuffer(inIndex, 0, sampleSize, extractor.sampleTime, 0)
+                extractor.advance()
+              }
+            }
+          }
+        }
+        val outIndex = decoder.dequeueOutputBuffer(info, 10_000)
+        when {
+          outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+            val outFormat = decoder.outputFormat
+            val nextRate = formatInt(outFormat, MediaFormat.KEY_SAMPLE_RATE, sampleRate)
+            val nextChannels = formatInt(outFormat, MediaFormat.KEY_CHANNEL_COUNT, channels)
+            if (nextRate > 0) sampleRate = nextRate
+            if (nextChannels > 0) channels = nextChannels
+            recomputeTotal()
+          }
+          outIndex >= 0 -> {
+            if (info.size > 0) {
+              val outputBuffer = decoder.getOutputBuffer(outIndex)
+              if (outputBuffer != null) {
+                outputBuffer.order(ByteOrder.LITTLE_ENDIAN)
+                outputBuffer.position(info.offset)
+                outputBuffer.limit(info.offset + info.size)
+                val frameBytes = 2 * channels
+                val frames = info.size / frameBytes
+                for (frame in 0 until frames) {
+                  var peak = 0
+                  for (channel in 0 until channels) {
+                    val sample = outputBuffer.getShort().toInt()
+                    val amplitude = if (sample == Short.MIN_VALUE.toInt()) 32768 else kotlin.math.abs(sample)
+                    if (amplitude > peak) peak = amplitude
+                  }
+                  val frameIndex = decodedFrames + frame
+                  val bucket = WaveformMath.bucketFor(frameIndex, totalFrames, buckets)
+                  val normalized = WaveformMath.normalize(peak)
+                  if (normalized > peaks[bucket]) peaks[bucket] = normalized
+                }
+                decodedFrames += frames
+              }
+            }
+            decoder.releaseOutputBuffer(outIndex, false)
+            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+              outputDone = true
+            }
+          }
+        }
+      }
+      return peaks
+    } finally {
+      runCatching { codec?.stop() }
+      runCatching { codec?.release() }
+      extractor.release()
+    }
+  }
+
+  private fun formatInt(format: MediaFormat, key: String, fallback: Int): Int =
+    if (format.containsKey(key)) format.getInteger(key) else fallback
+
+  private fun readDurationMs(input: File): Long {
+    val retriever = MediaMetadataRetriever()
+    return try {
+      retriever.setDataSource(input.absolutePath)
+      retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+    } catch (_: Throwable) {
+      0L
+    } finally {
+      retriever.release()
+    }
   }
 
   /**

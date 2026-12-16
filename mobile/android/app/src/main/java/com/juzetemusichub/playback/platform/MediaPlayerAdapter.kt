@@ -3,14 +3,15 @@ package com.juzetemusichub.playback.platform
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.audiofx.Equalizer
+import com.juzetemusichub.playback.domain.EqResponse
 import com.juzetemusichub.playback.domain.EqSettings
 import com.juzetemusichub.playback.domain.TrackItem
 
 /**
  * Owns the single `MediaPlayer` instance and its per-session equalizer.
  *
- * The adapter only knows how to prepare/play/pause/seek and how to map three dB groups onto the
- * platform equalizer bands; queue and trim decisions belong to the domain.
+ * The adapter only knows how to prepare/play/pause/seek and how to map four dB control bands onto
+ * the platform equalizer bands; queue and trim decisions belong to the domain.
  *
  * Callbacks are bound to the exact `MediaPlayer` instance that created them: replacing a track
  * releases the old player, and a completion/prepared event from that released instance must not be
@@ -38,7 +39,13 @@ class MediaPlayerAdapter(
   val eqAvailable: Boolean get() = equalizer != null
   val bandCount: Int get() = equalizer?.numberOfBands?.toInt() ?: 0
 
-  fun prepare(track: TrackItem, startAtMs: Int, autoplay: Boolean, onPrepared: () -> Unit) {
+  fun prepare(
+    track: TrackItem,
+    startAtMs: Int,
+    autoplay: Boolean,
+    respectTrimStart: Boolean = true,
+    onPrepared: () -> Unit,
+  ) {
     releaseEqualizer()
     startWhenReady = false
     // Drop the reference *before* releasing: a release can deliver a synchronous completion, and
@@ -64,7 +71,7 @@ class MediaPlayerAdapter(
         return@setOnPreparedListener
       }
       try {
-        val start = if (startAtMs > 0) startAtMs else track.trimStartMs
+        val start = if (startAtMs > 0 || !respectTrimStart) startAtMs else track.trimStartMs
         if (start > 0) {
           created.seekTo(start.coerceAtMost(created.duration))
         }
@@ -131,13 +138,9 @@ class MediaPlayerAdapter(
       val max = range[1].toInt()
       for (bandIndex in 0 until eq.numberOfBands.toInt()) {
         val band = bandIndex.toShort()
-        val centerHz = eq.getCenterFreq(band) / 1000
-        val db = when {
-          centerHz < LOW_MAX_HZ -> settings.low
-          centerHz < MID_MAX_HZ -> settings.mid
-          else -> settings.high
-        }
-        val level = (db * 100).coerceIn(min, max)
+        val centerHz = eq.getCenterFreq(band) / 1000.0
+        val db = EqResponse.gainAt(settings, centerHz)
+        val level = kotlin.math.round(db * 100).toInt().coerceIn(min, max)
         eq.setBandLevel(band, level.toShort())
       }
       eq.enabled = true
@@ -172,11 +175,5 @@ class MediaPlayerAdapter(
     } catch (_: Throwable) {
     }
     equalizer = null
-  }
-
-  private companion object {
-    /** Boundary between "low" and "mid" bands, and between "mid" and "high", in Hz. */
-    const val LOW_MAX_HZ = 300
-    const val MID_MAX_HZ = 2500
   }
 }

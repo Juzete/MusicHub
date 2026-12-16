@@ -12,6 +12,7 @@ const track: Track = {
   durationMs: 15000,
   eqPreset: 'flat',
   eqLow: 0,
+  eqLowMid: 0,
   eqMid: 0,
   eqHigh: 0,
   trimStartMs: 0,
@@ -60,6 +61,7 @@ describe('createAlbumRepository', () => {
         duration_ms: 15000,
         eq_preset: 'bass',
         eq_low: 9,
+        eq_low_mid: 6,
         eq_mid: 0,
         eq_high: 1,
         trim_start_ms: 1000,
@@ -80,6 +82,7 @@ describe('createAlbumRepository', () => {
         durationMs: 15000,
         eqPreset: 'bass',
         eqLow: 9,
+        eqLowMid: 6,
         eqMid: 0,
         eqHigh: 1,
         trimStartMs: 1000,
@@ -112,6 +115,7 @@ describe('createAlbumRepository', () => {
         0,
         0,
         0,
+        0,
         null,
         null,
         'video',
@@ -138,6 +142,28 @@ describe('createAlbumRepository', () => {
     await repository.loadTracks();
 
     expect(executed).toContain('ALTER TABLE tracks ADD COLUMN source_url TEXT');
+  });
+
+  it('добавляет eq_low_mid и переносит старые значения для пресетов и custom', async () => {
+    const executed: string[] = [];
+    const db: AlbumDatabase = {
+      execute: jest.fn(async (sql: string) => {
+        executed.push(sql);
+        if (sql === 'PRAGMA table_info(tracks)') {
+          return {rows: [{name: 'path'}, {name: 'source_url'}]};
+        }
+        return {rows: []};
+      }),
+      executeBatch: jest.fn(async () => ({})),
+    };
+    const repository = createAlbumRepository(db, fakeKv().kv);
+
+    await repository.loadTracks();
+
+    expect(executed).toContain(
+      'ALTER TABLE tracks ADD COLUMN eq_low_mid INTEGER NOT NULL DEFAULT 0',
+    );
+    expect(executed.some(sql => sql.includes('UPDATE tracks SET eq_low_mid'))).toBe(true);
   });
 
   it('не пытается добавить source_url, если колонка уже есть', async () => {

@@ -10,6 +10,7 @@ import {
   importPort,
   playerPort,
   sharePort,
+  waveformPort,
 } from '../../infrastructure/native';
 import {createAlbumRepository} from '../../infrastructure/storage/album-repository';
 import type {AppServices} from '../providers';
@@ -35,6 +36,7 @@ export const playback = createPlayerUseCases({
   storage,
   files: filesPort,
   albumCover: albumCoverPort,
+  waveform: waveformPort,
 });
 
 export const importer = createImportUseCases({

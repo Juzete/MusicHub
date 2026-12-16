@@ -22,9 +22,9 @@
 
 Принят **вариант 2 — ручной типизированный контракт + контрактные тесты**.
 
-- Wire-формат — плоский: трек передаётся как `path/title/durationMs/eqPreset/eqLow/eqMid/eqHigh/
-  trimStartMs/trimEndMs`; состояние — как `index/title/isPlaying/positionMs/queueSize/trimStartMs/
-  trimEndMs/effectiveDurationMs`.
+- Wire-формат — плоский: трек передаётся как `path/title/durationMs/eqPreset/eqLow/eqLowMid/
+  eqMid/eqHigh/trimStartMs/trimEndMs`; состояние — как `index/title/isPlaying/positionMs/
+  queueSize/trimStartMs/trimEndMs/effectiveDurationMs`.
 - Фикстуры: `testdata/contract/track.json`, `testdata/contract/player-state.json`.
 - TypeScript: декодеры в `src/infrastructure/native/contract.ts`, тест
   `contract.test.ts`; адаптер валидирует ответы натива через них.
@@ -32,7 +32,8 @@
   `BridgeContractTest` читает те же фикстуры. Для JVM-тестов добавлена реальная `org.json:json`
   (android.jar содержит заглушку).
 - События: натив эмитит `PlayerStateChanged` после мутаций и heartbeat раз в 700 мс во время
-  проигрывания; JS-адаптер подписан на событие, опрос `setInterval` удалён.
+  проигрывания (150 мс в preview-режиме редактора, ADR-0021); JS-адаптер подписан на событие,
+  опрос `setInterval` удалён.
 
 Миграция на TurboModule codegen — отдельное решение, если появятся новые модули/типы, где ручной
 контракт станет дорогим.

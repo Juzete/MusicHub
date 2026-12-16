@@ -12,6 +12,7 @@ export type Track = {
   durationMs: number;
   eqPreset: string;
   eqLow: number;
+  eqLowMid: number;
   eqMid: number;
   eqHigh: number;
   trimStartMs?: number;
@@ -39,6 +40,7 @@ export const newTrack = (path: string, title: string, durationMs: number): Track
   durationMs,
   eqPreset: 'flat',
   eqLow: 0,
+  eqLowMid: 0,
   eqMid: 0,
   eqHigh: 0,
   trimStartMs: 0,

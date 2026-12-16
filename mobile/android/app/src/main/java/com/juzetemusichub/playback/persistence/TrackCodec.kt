@@ -18,6 +18,7 @@ object TrackCodec {
   fun eqToJson(eq: EqSettings): JSONObject = JSONObject()
     .put("preset", eq.preset)
     .put("low", eq.low)
+    .put("lowMid", eq.lowMid)
     .put("mid", eq.mid)
     .put("high", eq.high)
 
@@ -36,9 +37,11 @@ object TrackCodec {
   fun eqFromJson(json: JSONObject?): EqSettings = if (json == null) {
     EqSettings.DEFAULT
   } else {
+    val low = json.optInt("low", 0)
     EqSettings(
       preset = json.optString("preset", "flat"),
-      low = json.optInt("low", 0),
+      low = low,
+      lowMid = json.optInt("lowMid", low),
       mid = json.optInt("mid", 0),
       high = json.optInt("high", 0),
     )
@@ -65,6 +68,7 @@ object TrackCodec {
     .put("durationMs", item.durationMs)
     .put("eqPreset", item.eq.preset)
     .put("eqLow", item.eq.low)
+    .put("eqLowMid", item.eq.lowMid)
     .put("eqMid", item.eq.mid)
     .put("eqHigh", item.eq.high)
     .put("trimStartMs", item.trimStartMs)
@@ -79,6 +83,7 @@ object TrackCodec {
       eq = EqSettings(
         preset = json.optString("eqPreset", "flat"),
         low = json.optInt("eqLow", 0),
+        lowMid = json.optInt("eqLowMid", 0),
         mid = json.optInt("eqMid", 0),
         high = json.optInt("eqHigh", 0),
       ),

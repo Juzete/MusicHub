@@ -6,6 +6,7 @@ import {createFilesAdapter} from './files-adapter';
 import {createImportAdapter, type ImportEventsLike, type ImportNative} from './import-adapter';
 import {createPlayerAdapter, type PlayerNative} from './player-adapter';
 import {createShareAdapter, type ShareNative} from './share-adapter';
+import {createWaveformAdapter} from './waveform-adapter';
 
 /**
  * Composition root нативного слоя (ARCHITECTURE P7): единственное место, где читается
@@ -44,6 +45,11 @@ export const importPort = createImportAdapter(
 export const sharePort = createShareAdapter(native.ShareImport, events);
 export const cookiePort = createCookieAdapter(native.CookieHarvester);
 export const albumCoverPort = createAlbumCoverAdapter(native.AlbumCoverPicker);
+export const waveformPort = createWaveformAdapter(
+  native.AudioImport?.waveform
+    ? {waveform: (path, buckets) => native.AudioImport!.waveform!(path, buckets)}
+    : undefined,
+);
 export const filesPort = createFilesAdapter(
   native.AudioImport ? {deleteFiles: paths => native.AudioImport!.deleteFiles(paths)} : undefined,
 );

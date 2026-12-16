@@ -15,6 +15,7 @@ describe('bridge contract fixtures', () => {
       durationMs: 15000,
       eqPreset: 'bass',
       eqLow: 9,
+      eqLowMid: 6,
       eqMid: 0,
       eqHigh: 1,
       trimStartMs: 1000,

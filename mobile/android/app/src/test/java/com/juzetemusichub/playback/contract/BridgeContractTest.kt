@@ -34,7 +34,7 @@ class BridgeContractTest {
     assertEquals("/audio/sample.m4a", item!!.path)
     assertEquals("Sample", item.title)
     assertEquals(15000L, item.durationMs)
-    assertEquals(EqSettings("bass", 9, 0, 1), item.eq)
+    assertEquals(EqSettings("bass", 9, 6, 0, 1), item.eq)
     assertEquals(1000, item.trimStartMs)
     assertEquals(9000, item.trimEndMs)
   }

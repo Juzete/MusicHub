@@ -10,7 +10,8 @@
 | Файл | Источник поведения |
 |---|---|
 | `duration.json` | `mobile/App.tsx:151-162` |
-| `eq-presets.json` | `PlayerEngine.kt:58-63`, `mobile/App.tsx:717-718` |
+| `eq-presets.json` | `PlayerEngine.kt` / `domain/eq/presets.ts` (4 полосы: low/lowMid/mid/high, шаг 1 дБ; ADR-0021) |
+| `eq-response.json` | `EqResponse.kt` / `domain/eq/bands.ts` (логарифмическая интерполяция 4 полос; общий тест TS и Kotlin, ADR-0021) |
 | `trim-rules.json` | `mobile/src/domain/trim/rules.ts` (шаг 1 с; уточнён решением владельца, хвосты S1) |
 | `source-routing.json` | `mobile/App.tsx:224,270-282` |
 | `cover-color.json` | `mobile/src/domain/album/cover.ts` (fallback-цвет; добавлен на этапе обложек, ADR-0010; проверен `cover.test.ts`) |

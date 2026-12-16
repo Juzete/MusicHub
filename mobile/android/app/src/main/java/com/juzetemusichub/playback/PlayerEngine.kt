@@ -37,6 +37,7 @@ object PlayerEngine {
   private const val DUCK_VOLUME = 0.2f
   private const val TRIM_POLL_MS = 250L
   private const val POSITION_EVENT_MS = 700L
+  private const val PREVIEW_EVENT_MS = 150L
 
   private var context: Context? = null
   private val queue = QueueState()
@@ -54,12 +55,16 @@ object PlayerEngine {
 
   private val trimHandler = Handler(Looper.getMainLooper())
 
+  /** True while the track editor auditions a track beyond its normal trim window. */
+  private var previewing = false
+
   /**
    * MediaPlayer has no "stop at", so the trim end is enforced by watching the position. Polling every
    * quarter second is cheap and lands within a perceptible-but-small window of the chosen point.
    */
   private val trimWatchdog = object : Runnable {
     override fun run() {
+      if (previewing) return
       val track = queue.current() ?: return
       if (track.trimEndMs > 0 && positionMs() >= track.trimEndMs) {
         next()
@@ -77,7 +82,7 @@ object PlayerEngine {
     override fun run() {
       if (!isPlaying()) return
       notifyChanged()
-      trimHandler.postDelayed(this, POSITION_EVENT_MS)
+      trimHandler.postDelayed(this, if (previewing) PREVIEW_EVENT_MS else POSITION_EVENT_MS)
     }
   }
 
@@ -100,7 +105,17 @@ object PlayerEngine {
       handleSeek = { seekTo(it.toInt()) },
       handleStop = { stop() },
     ).also { it.attach(ctx) }
-    media = media ?: MediaPlayerAdapter(onCompletion = { next() })
+    media = media ?: MediaPlayerAdapter(
+      onCompletion = {
+        if (previewing) {
+          // Auditioning the end of the file must not silently advance to the next track.
+          pausePlayback()
+          notifyChanged()
+        } else {
+          next()
+        }
+      },
+    )
     focus = focus ?: AudioFocusController(
       isPlaying = { isPlaying() },
       onPause = { pausePlayback() },
@@ -112,6 +127,7 @@ object PlayerEngine {
   }
 
   fun setQueue(items: List<TrackItem>) {
+    previewing = false
     queue.replaceAll(items)
     if (queue.isEmpty) {
       // An empty album must not leave the previous track sounding under a fresh queue.
@@ -128,6 +144,7 @@ object PlayerEngine {
    * in the new list by path, so adding a track mid-playback neither restarts nor jumps.
    */
   fun syncQueue(items: List<TrackItem>) {
+    previewing = false
     val result = queue.sync(items)
     if (result.currentFound) {
       val settings = queue.current()?.eq ?: EqSettings.DEFAULT
@@ -144,9 +161,13 @@ object PlayerEngine {
     notifyChanged()
   }
 
-  fun prepareCurrent(autoplay: Boolean, startAtMs: Int = 0) {
+  fun prepareCurrent(
+    autoplay: Boolean,
+    startAtMs: Int = 0,
+    respectTrimStart: Boolean = true,
+  ) {
     val track = queue.current() ?: return
-    media?.prepare(track, startAtMs, autoplay) {
+    media?.prepare(track, startAtMs, autoplay, respectTrimStart) {
       publishMetadata()
       if (autoplay) {
         startTrimWatchdog()
@@ -161,7 +182,7 @@ object PlayerEngine {
 
   fun play() {
     if (media?.hasPlayer != true) {
-      if (!queue.isEmpty) prepareCurrent(autoplay = true)
+      if (!queue.isEmpty) prepareCurrent(autoplay = true, respectTrimStart = !previewing)
       return
     }
     val ctx = context ?: return
@@ -186,10 +207,63 @@ object PlayerEngine {
     if (queue.isEmpty) return
     val ctx = context ?: return
     if (!queue.select(index)) return
+    previewing = false
     val focused = focus?.request(ctx, attributes) != false
     prepareCurrent(autoplay = focused, startAtMs = positionMs)
     persist()
     notifyChanged()
+  }
+
+  /**
+   * Audition mode for the trim editor. Unlike [playAt], it ignores trim start/end so any part of
+   * the file can be heard; exiting preview restores the normal trim window.
+   */
+  fun previewAt(index: Int, positionMs: Int): Boolean {
+    if (queue.isEmpty) return false
+    val ctx = context ?: return false
+    val wasCurrent = queue.currentIndex == index
+    val alreadyPreviewing = previewing
+    if (!queue.select(index)) return false
+    previewing = true
+    trimHandler.removeCallbacks(trimWatchdog)
+    val track = queue.current() ?: return false
+    val total = totalDuration(track)
+    val target = if (total > 0) positionMs.coerceIn(0, total) else positionMs.coerceAtLeast(0)
+    val focused = focus?.request(ctx, attributes) != false
+    if (alreadyPreviewing && wasCurrent && media?.hasPlayer == true) {
+      media?.seekTo(target)
+      if (focused) media?.play()
+      startHeartbeat()
+    } else {
+      prepareCurrent(autoplay = focused, startAtMs = target, respectTrimStart = false)
+    }
+    updatePlaybackState()
+    persist()
+    notifyChanged()
+    return true
+  }
+
+  fun endPreview(): Boolean {
+    if (!previewing) return false
+    previewing = false
+    val track = queue.current()
+    if (track != null) {
+      val total = totalDuration(track)
+      if (total > 0) {
+        val start = track.trimStartMs.coerceIn(0, total)
+        val end = (if (track.trimEndMs > 0) track.trimEndMs else total).coerceIn(start, total)
+        val position = positionMs()
+        if (position < start || position >= end) {
+          media?.seekTo(start)
+        }
+        trimHandler.removeCallbacks(trimWatchdog)
+        if (isPlaying()) trimHandler.post(trimWatchdog)
+      }
+    }
+    updatePlaybackState()
+    persist()
+    notifyChanged()
+    return true
   }
 
   fun pause() {
@@ -210,6 +284,7 @@ object PlayerEngine {
 
   fun next() {
     if (queue.isEmpty) return
+    previewing = false
     queue.next()
     prepareCurrent(autoplay = true)
     persist()
@@ -218,6 +293,7 @@ object PlayerEngine {
 
   fun previous() {
     if (queue.isEmpty) return
+    previewing = false
     queue.previous()
     prepareCurrent(autoplay = true)
     persist()
@@ -227,6 +303,7 @@ object PlayerEngine {
   /** Removes a track from the album, keeping the sounding one sounding. */
   fun removeTrack(index: Int): Boolean {
     val wasPlaying = isPlaying()
+    previewing = false
     val result = queue.removeAt(index)
     if (!result.removed) return false
 
@@ -254,11 +331,15 @@ object PlayerEngine {
     notifyChanged()
   }
 
-  /** Seeks inside the playback window of the current track (clamped to its trim bounds). */
+  /** Seeks inside the playback window of the current track; preview may seek anywhere in it. */
   fun seek(positionMs: Int) {
     val track = queue.current() ?: return
-    val total = if (track.durationMs > 0) track.durationMs.toInt() else (media?.durationMs() ?: 0)
+    val total = totalDuration(track)
     if (total <= 0) return
+    if (previewing) {
+      seekTo(positionMs.coerceIn(0, total))
+      return
+    }
     val start = track.trimStartMs.coerceIn(0, total)
     val end = (if (track.trimEndMs > 0) track.trimEndMs else total).coerceIn(start, total)
     seekTo(positionMs.coerceIn(start, end))
@@ -272,6 +353,7 @@ object PlayerEngine {
   }
 
   fun stop() {
+    previewing = false
     stopHeartbeat()
     trimHandler.removeCallbacks(trimWatchdog)
     media?.release()
@@ -309,10 +391,14 @@ object PlayerEngine {
     }
   }
 
+  private fun totalDuration(track: TrackItem?): Int {
+    if (track == null) return 0
+    return if (track.durationMs > 0) track.durationMs.toInt() else (media?.durationMs() ?: 0)
+  }
+
   private fun effectiveDurationMs(track: TrackItem?): Int {
     if (track == null) return 0
-    val total = if (track.durationMs > 0) track.durationMs.toInt() else (media?.durationMs() ?: 0)
-    return TrimRules.effectiveDuration(track.trimStartMs, track.trimEndMs, total)
+    return TrimRules.effectiveDuration(track.trimStartMs, track.trimEndMs, totalDuration(track))
   }
 
   fun trimState(index: Int): WritableMap {
@@ -344,7 +430,7 @@ object PlayerEngine {
     ) ?: return false
 
     queue.setTrim(index, window.startMs, window.endMs)
-    if (index == queue.currentIndex) {
+    if (index == queue.currentIndex && !previewing) {
       media?.seekTo(window.startMs)
       trimHandler.removeCallbacks(trimWatchdog)
       if (isPlaying()) trimHandler.post(trimWatchdog)
@@ -367,18 +453,26 @@ object PlayerEngine {
       putInt("bands", media?.bandCount ?: 0)
       putString("preset", settings.preset)
       putInt("low", settings.low)
+      putInt("lowMid", settings.lowMid)
       putInt("mid", settings.mid)
       putInt("high", settings.high)
     }
   }
 
   /** Stores the settings on that track and, if it is the sounding one, applies them immediately. */
-  fun setEq(index: Int, presetName: String?, low: Int?, mid: Int?, high: Int?): Boolean {
+  fun setEq(
+    index: Int,
+    presetName: String?,
+    low: Int?,
+    lowMid: Int?,
+    mid: Int?,
+    high: Int?,
+  ): Boolean {
     val track = queue.get(index) ?: return false
     val next = if (presetName != null) {
       EqSettings.preset(presetName)
     } else {
-      EqSettings.custom(track.eq, low, mid, high)
+      EqSettings.custom(track.eq, low, lowMid, mid, high)
     }
     queue.setEq(index, next)
     if (index == queue.currentIndex) media?.applyEq(next)
@@ -395,6 +489,7 @@ object PlayerEngine {
         putDouble("durationMs", item.durationMs.toDouble())
         putString("eqPreset", item.eq.preset)
         putInt("eqLow", item.eq.low)
+        putInt("eqLowMid", item.eq.lowMid)
         putInt("eqMid", item.eq.mid)
         putInt("eqHigh", item.eq.high)
         putInt("trimStartMs", item.trimStartMs)
@@ -468,7 +563,7 @@ object PlayerEngine {
 
   private fun startHeartbeat() {
     trimHandler.removeCallbacks(heartbeat)
-    trimHandler.postDelayed(heartbeat, POSITION_EVENT_MS)
+    trimHandler.postDelayed(heartbeat, if (previewing) PREVIEW_EVENT_MS else POSITION_EVENT_MS)
   }
 
   private fun stopHeartbeat() {

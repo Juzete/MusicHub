@@ -7,7 +7,7 @@
 
 | Файл | Что описывает |
 |---|---|
-| `track.json` | wire-формат трека (плоские `eqPreset/eqLow/eqMid/eqHigh`, `trimStartMs/trimEndMs`) |
+| `track.json` | wire-формат трека (плоские `eqPreset/eqLow/eqLowMid/eqMid/eqHigh`, `trimStartMs/trimEndMs`) |
 | `player-state.json` | wire-формат состояния плеера |
 
 Правило: при изменении поля обновляются DTO на обеих сторонах, фикстура и оба теста. Причина и

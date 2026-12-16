@@ -1,41 +1,62 @@
 # Экран «Редактор трека»
 
 **Статус:** реализован — `src/presentation/screens/track-editor/TrackEditorSheet.tsx`. Тесты:
-`TrackEditorSheet.test.tsx`. Маршрут `track-editor` с индексом, модальный `Sheet`.
+`TrackEditorSheet.test.tsx`, `WaveformTrim.test.tsx`. Маршрут `track-editor` с индексом,
+модальный `Sheet`.
 
 ## Цель
 
-Настроить один трек: трим начала/конца и эквалайзер; удалить трек.
+Настроить один трек: визуальный трим с waveform и прослушиванием, эквалайзер с ползунками и
+графиком АЧХ; удалить трек.
 
 ## Состояния
 
 | Состояние | Что видно | Проверка |
 |---|---|---|
-| loading | «Загрузка…», пока `getTrim` не вернул окно | RNTL |
-| empty | — (экран всегда для конкретного трека) | — |
-| error | ошибка применения приходит в общий статус | use-case-тесты |
-| full | трим-степперы, сброс, пресеты, 3 полосы, удаление | RNTL |
+| loading | «Загрузка…», пока `trim` не получен | RNTL |
+| waveform loading | плоская волна + «Строю волну…», маркеры доступны | RNTL |
+| waveform error | плоская волна + «Волна недоступна…», трим работает | RNTL |
+| trim | waveform, два маркера, playhead, подписи времени, сброс | RNTL |
+| eq | график АЧХ, 4 ползунка, пресеты, значения в дБ | RNTL |
 | eq unavailable | подсказка «нет аудиоэффектов» | RNTL |
+| error | ошибка применения приходит в общий статус | use-case-тесты |
 
 ## Данные
 
-- `album[index]` — заголовок и текущие `eq/trim`;
-- `store.eq`, `store.trim` — из нативного движка;
-- `playback` use-cases: `applyTrim`, `applyEq`, `removeTrack`, `closeTrackEditor`.
+- `queue[index]` — трек; `store.trim`, `store.eq`, `store.waveform`, `store.player`,
+  `store.previewIndex`;
+- `WaveformPort` → нативный `AudioImport.waveform` (160 пиков, фоновое декодирование);
+- `playback` use-cases: `applyTrim`, `applyEq`, `previewTrackAt`, `removeTrack`,
+  `closeTrackEditor`;
+- `playback.applyEq(patch, {commit})`: во время движения ползунка `commit: false`, по отпусканию —
+  запись в SQLite.
 
 ## Действия
 
-- «−/+» начала/конца → `applyTrim` (шаг 1 с, минимум 1 с — `trim/rules.ts`);
+- вкладки «Трим» / «Эквалайзер»; переключение не сбрасывает значения;
+- «Прослушать / Пауза» — preview с текущей позиции; тап по waveform — переход в точку и
+  прослушивание; закрытие редактора завершает preview и возвращает обычные границы трима;
+- перетаскивание маркеров начала/конца → `applyTrim` по отпусканию; сетка 0,1 с, минимум 1 с;
 - «Сбросить трим» → `trimReset`;
-- пресеты и полосы → `applyEq` (кламп ±12 дБ, шаг 3 дБ);
+- пресеты → `applyEq({preset})`; вертикальные ползунки → `applyEq({low|lowMid|mid|high}, {commit})`;
 - «Удалить трек» → `removeTrack`, затем закрытие.
 
 ## Продуктовые отличия
 
-Трим неразрушающий; эквалайзер — на трек, а не на альбом (решение SCOPE §S4).
+Трим неразрушающий; эквалайзер — на трек, а не на альбом (SCOPE §S4). График эквалайзера —
+частотная характеристика, а не живой анализатор спектра: не требует `RECORD_AUDIO` и показывает
+ровно то, что задано ползунками.
 
 ## Готовность
 
-- домен: `trim/rules.test.ts`, `eq/presets.test.ts` — есть;
-- RNTL: заголовок, недоступный EQ, загрузка трима — есть;
+- домен: `trim/rules.test.ts`, `trim/waveform.test.ts`, `eq/presets.test.ts`,
+  `eq/bands.test.ts` — есть;
+- нативно: `EqSettingsTest`, `EqResponseTest`, `WaveformMathTest`, contract-тесты — есть;
+- RNTL: заголовок, вкладки, waveform, загрузка/ошибка, preview, ползунки, пресеты, недоступный EQ
+  — есть;
 - Maestro — не настроен.
+
+## Связанные документы
+
+- [ADR-0021](../decisions/0021-track-editor-tabs-waveform-eq.md),
+  [ADR-0010](../decisions/0010-covers-and-color.md).

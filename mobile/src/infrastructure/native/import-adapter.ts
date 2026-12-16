@@ -11,6 +11,7 @@ export type AudioImportNative = {
   extractAudio: (fileName: string) => Promise<ExtractResult>;
   deleteFiles: (paths: string[]) => Promise<string[]>;
   cancelImport: () => Promise<null>;
+  waveform?: (path: string, buckets: number) => Promise<number[]>;
 };
 
 export type LinkImportNative = {

@@ -11,7 +11,7 @@ import {
 import fixture from '../../../../testdata/golden/eq-presets.json';
 
 const data = fixture as unknown as {
-  presets: Record<string, {low: number; mid: number; high: number}>;
+  presets: Record<string, {low: number; lowMid: number; mid: number; high: number}>;
   clamp: {minDb: number; maxDb: number};
   stepDb: number;
 };
@@ -44,11 +44,11 @@ describe('clampEq', () => {
 });
 
 describe('eqStep', () => {
-  it('шаг 3 дБ с клампом', () => {
-    expect(eqStep(0, 3)).toBe(3);
+  it('шаг 1 дБ с клампом', () => {
+    expect(eqStep(0, 1)).toBe(1);
     expect(eqStep(10, 3)).toBe(12);
     expect(eqStep(-10, -3)).toBe(-12);
-    expect(eqStep(12, 3)).toBe(12);
-    expect(eqStep(-12, -3)).toBe(-12);
+    expect(eqStep(12, 1)).toBe(12);
+    expect(eqStep(-12, -1)).toBe(-12);
   });
 });

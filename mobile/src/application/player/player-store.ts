@@ -12,6 +12,13 @@ import type {EqState, PlayerState, TrimState} from '../../ports/player-port';
 
 export const EMPTY_COOKIES: CookieState = {present: false, cookies: 0, hasTiktok: false};
 
+export type WaveformState = {
+  path: string;
+  peaks: number[];
+  loading: boolean;
+  error: boolean;
+};
+
 export type PlayerStoreState = {
   status: string;
   tracks: Track[];
@@ -33,6 +40,10 @@ export type PlayerStoreState = {
   editIndex: number | null;
   eq: EqState | null;
   trim: TrimState | null;
+  /** Пики трека для waveform в редакторе; грузятся асинхронно при открытии. */
+  waveform: WaveformState | null;
+  /** Индекс трека, который сейчас слушается в preview-режиме редактора. */
+  previewIndex: number | null;
 };
 
 export type PlayerStore = {
@@ -59,6 +70,8 @@ export function createPlayerStore(): PlayerStore {
     editIndex: null,
     eq: null,
     trim: null,
+    waveform: null,
+    previewIndex: null,
   };
 
   const listeners = new Set<() => void>();

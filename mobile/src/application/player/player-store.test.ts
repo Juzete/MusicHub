@@ -9,6 +9,7 @@ import type {
   TrimState,
 } from '../../ports/player-port';
 import type {StoragePort} from '../../ports/storage-port';
+import type {WaveformPort} from '../../ports/waveform-port';
 import {createPlayerStore} from './player-store';
 import {createPlayerUseCases} from './use-cases';
 
@@ -18,6 +19,7 @@ const track: Track = {
   durationMs: 15000,
   eqPreset: 'flat',
   eqLow: 0,
+  eqLowMid: 0,
   eqMid: 0,
   eqHigh: 0,
   trimStartMs: 0,
@@ -38,9 +40,10 @@ const eq: EqState = {
   index: 0,
   isCurrent: true,
   available: true,
-  bands: 3,
+  bands: 4,
   preset: 'flat',
   low: 0,
+  lowMid: 0,
   mid: 0,
   high: 0,
 };
@@ -78,6 +81,8 @@ function fakePort(overrides: Partial<PlayerPort> = {}): PlayerPort {
     setTrim: jest.fn(async (_index: number, options: TrimPatch) => ({...trim, ...options})),
     restoreAt: jest.fn(async () => playerState),
     playAt: jest.fn(async (_index: number, _positionMs: number) => playerState),
+    previewAt: jest.fn(async (_index: number, _positionMs: number) => playerState),
+    endPreview: jest.fn(async () => playerState),
     subscribe: jest.fn((_listener: (state: PlayerState) => void) => () => {}),
   };
   return {...base, ...overrides};
@@ -102,6 +107,14 @@ function fakeStorage(overrides: Partial<StoragePort> = {}): StoragePort {
     savePosition: () => {},
   };
   return {...base, ...overrides};
+}
+
+function fakeWaveform(overrides: Partial<WaveformPort> = {}): WaveformPort {
+  return {
+    available: true,
+    peaks: jest.fn(async () => [0.1, 0.5, 1]),
+    ...overrides,
+  };
 }
 
 function fakeAlbumCover(overrides: Partial<AlbumCoverPort> = {}): AlbumCoverPort {
@@ -705,6 +718,107 @@ describe('createPlayerUseCases', () => {
     expect(store.getState().eq?.preset).toBe('bass');
     expect(store.getState().queue[0].eqPreset).toBe('bass');
     expect(store.getState().tracks[0].eqPreset).toBe('bass');
+  });
+
+  it('applyEq поддерживает lowMid и откладывает запись до фиксации', async () => {
+    const store = createPlayerStore();
+    store.set({
+      tracks: [track],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      playingAlbumId: 'album-1',
+      queue: [track],
+      playingTracks: [track],
+      player: {...playerState, index: 0},
+      editIndex: 0,
+    });
+    const saveTracks = jest.fn(async (_tracks: Track[]) => {});
+    const port = fakePort();
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({saveTracks}),
+    });
+
+    await useCases.applyEq({lowMid: 5}, {commit: false});
+
+    expect(store.getState().eq?.lowMid).toBe(5);
+    expect(store.getState().queue[0].eqLowMid).toBe(5);
+    expect(store.getState().tracks[0].eqLowMid).toBe(5);
+    expect(store.getState().playingTracks[0].eqLowMid).toBe(5);
+    expect(saveTracks).not.toHaveBeenCalled();
+    expect(port.setEq).toHaveBeenCalledWith(0, {low: 0, lowMid: 5, mid: 0, high: 0});
+
+    await useCases.applyEq({lowMid: 5});
+
+    expect(saveTracks).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({path: '/a.m4a', eqLowMid: 5})]),
+    );
+  });
+
+  it('openTrackEditor загружает waveform и кэширует его', async () => {
+    const store = createPlayerStore();
+    store.set({queue: [track], tracks: [track]});
+    const waveform = fakeWaveform();
+    const useCases = createPlayerUseCases({
+      port: fakePort(),
+      store,
+      storage: fakeStorage(),
+      waveform,
+    });
+
+    useCases.openTrackEditor(0);
+    expect(store.getState().waveform?.loading).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.getState().waveform).toEqual({
+      path: '/a.m4a',
+      peaks: [0.1, 0.5, 1],
+      loading: false,
+      error: false,
+    });
+
+    useCases.openTrackEditor(0);
+    expect(waveform.peaks).toHaveBeenCalledTimes(1);
+    expect(store.getState().waveform?.peaks).toEqual([0.1, 0.5, 1]);
+  });
+
+  it('previewTrackAt загружает альбом в плеер и включает preview', async () => {
+    const store = createPlayerStore();
+    store.set({
+      tracks: [track],
+      albums: [album],
+      currentAlbumId: 'album-1',
+      queue: [track],
+    });
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.previewTrackAt(0, 4000);
+
+    expect(port.setQueue).toHaveBeenCalledWith([track]);
+    expect(port.previewAt).toHaveBeenCalledWith(0, 4000);
+    expect(store.getState().previewIndex).toBe(0);
+    expect(store.getState().playingAlbumId).toBe('album-1');
+  });
+
+  it('closeTrackEditor завершает preview и очищает waveform', async () => {
+    const store = createPlayerStore();
+    store.set({
+      queue: [track],
+      editIndex: 0,
+      previewIndex: 0,
+      waveform: {path: track.path, peaks: [0.5], loading: false, error: false},
+    });
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.closeTrackEditor();
+
+    expect(port.endPreview).toHaveBeenCalled();
+    expect(store.getState().editIndex).toBeNull();
+    expect(store.getState().previewIndex).toBeNull();
+    expect(store.getState().waveform).toBeNull();
   });
 
   it('applyTrim обновляет окно трима в очереди и библиотеке', async () => {

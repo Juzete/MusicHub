@@ -128,6 +128,7 @@ class PlayerModule(reactContext: ReactApplicationContext) :
         eq = EqSettings(
           preset = if (entry.hasKey("eqPreset")) entry.getString("eqPreset") ?: "flat" else "flat",
           low = if (entry.hasKey("eqLow")) entry.getInt("eqLow") else 0,
+          lowMid = if (entry.hasKey("eqLowMid")) entry.getInt("eqLowMid") else 0,
           mid = if (entry.hasKey("eqMid")) entry.getInt("eqMid") else 0,
           high = if (entry.hasKey("eqHigh")) entry.getInt("eqHigh") else 0,
         ),
@@ -202,6 +203,20 @@ class PlayerModule(reactContext: ReactApplicationContext) :
     PlayerEngine.stateMap()
   }
 
+  /** Track-editor audition: can start anywhere in the track and ignores trim bounds. */
+  @ReactMethod
+  fun previewAt(index: Int, positionMs: Int, promise: Promise) = guards(promise) {
+    PlayerEngine.previewAt(index, positionMs)
+    PlayerEngine.stateMap()
+  }
+
+  /** Leaves audition mode and restores the normal trim window. */
+  @ReactMethod
+  fun endPreview(promise: Promise) = guards(promise) {
+    PlayerEngine.endPreview()
+    PlayerEngine.stateMap()
+  }
+
   /** Tone settings of one track, whether or not it is the sounding one. */
   @ReactMethod
   fun getEq(index: Int, promise: Promise) = guards(promise) { PlayerEngine.eqState(index) }
@@ -217,6 +232,7 @@ class PlayerModule(reactContext: ReactApplicationContext) :
       index = index,
       presetName = if (options.hasKey("preset") && !options.isNull("preset")) options.getString("preset") else null,
       low = if (options.hasKey("low") && !options.isNull("low")) options.getInt("low") else null,
+      lowMid = if (options.hasKey("lowMid") && !options.isNull("lowMid")) options.getInt("lowMid") else null,
       mid = if (options.hasKey("mid") && !options.isNull("mid")) options.getInt("mid") else null,
       high = if (options.hasKey("high") && !options.isNull("high")) options.getInt("high") else null,
     )

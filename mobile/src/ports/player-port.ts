@@ -23,6 +23,7 @@ export type EqState = {
   bands: number;
   preset: string;
   low: number;
+  lowMid: number;
   mid: number;
   high: number;
 };
@@ -36,7 +37,13 @@ export type TrimState = {
   isCurrent: boolean;
 };
 
-export type EqPatch = {preset?: string; low?: number; mid?: number; high?: number};
+export type EqPatch = {
+  preset?: string;
+  low?: number;
+  lowMid?: number;
+  mid?: number;
+  high?: number;
+};
 export type TrimPatch = {startMs?: number; endMs?: number};
 
 /** `null` — восстанавливать нечего. */
@@ -65,6 +72,13 @@ export interface PlayerPort {
   restoreAt(index: number, positionMs: number): Promise<PlayerState>;
   /** Selects a queue entry and starts it once prepared (tap on a track). */
   playAt(index: number, positionMs: number): Promise<PlayerState>;
+  /**
+   * Входит в режим прослушивания редактора: трек можно слушать с любой точки и за пределами
+   * текущего окна трима, окончание трима не переключает трек.
+   */
+  previewAt(index: number, positionMs: number): Promise<PlayerState>;
+  /** Выходит из preview-режима и возвращает обычные правила трима. */
+  endPreview(): Promise<PlayerState>;
   /**
    * Подписка на изменения состояния. До Фазы 5 адаптер опрашивает `getState()` внутри себя;
    * после — переключится на события натива без изменения этого контракта.

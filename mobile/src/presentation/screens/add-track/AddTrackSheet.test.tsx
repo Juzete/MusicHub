@@ -11,6 +11,7 @@ const track: Track = {
   durationMs: 15000,
   eqPreset: 'flat',
   eqLow: 0,
+  eqLowMid: 0,
   eqMid: 0,
   eqHigh: 0,
   trimStartMs: 0,
