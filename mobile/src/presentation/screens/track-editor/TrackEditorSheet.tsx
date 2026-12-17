@@ -4,8 +4,8 @@ import {seconds} from '../../../domain/album/duration';
 import {EQ_BANDS, type EqBandKey, type EqBandValues} from '../../../domain/eq/bands';
 import {EQ_MAX_DB, EQ_MIN_DB, EQ_STEP_DB, type EqPreset} from '../../../domain/eq/presets';
 import {trimReset} from '../../../domain/trim/rules';
-import {colors, typography} from '../../../app/theme/tokens';
-import {useAppServices, useAppState} from '../../../app/providers';
+import {colors, sizes, spacing, type} from '../../../app/theme/tokens';
+import {useAppSelector, useAppServices} from '../../../app/providers';
 import {Sheet} from '../../components/Sheet';
 import {WideButton} from '../../components/WideButton';
 import {Chip} from '../../components/Chip';
@@ -45,18 +45,31 @@ function bandPatch(key: EqBandKey, value: number): EqPatch {
   }
 }
 
+/**
+ * Редактор трека: одна высокая шторка с фиксированной шапкой и транспортом. Содержимое
+ * вкладок прокручивается внутри, поэтому переключение «Трим ↔ Эквалайзер» не меняет высоту.
+ */
 export function TrackEditorSheet({index, onClose}: {index: number; onClose: () => void}) {
-  const {queue, eq, trim, waveform, player, playingTracks, previewIndex} = useAppState();
-  const {playback} = useAppServices();
+  const {playback, store} = useAppServices();
   const [tab, setTab] = useState('trim');
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const queue = useAppSelector(state => state.queue);
+  const loadedPath = useAppSelector(state =>
+    state.player ? state.playingTracks[state.player.index]?.path : undefined,
+  );
+  const isPlaying = useAppSelector(state => state.player?.isPlaying === true);
+  const previewIndex = useAppSelector(state => state.previewIndex);
+  const trim = useAppSelector(state => state.trim);
+  const eq = useAppSelector(state => state.eq);
+  const waveform = useAppSelector(state => state.waveform);
   const track = queue[index];
-  const loadedTrackPath = player ? playingTracks[player.index]?.path : undefined;
-  const trackLoaded = player != null && loadedTrackPath === track?.path;
+  const trackLoaded = loadedPath !== undefined && loadedPath === track?.path;
   const isPreviewing = previewIndex === index && trackLoaded;
-  const isPlayingTrack = trackLoaded && player?.isPlaying === true;
-  const positionMs = trackLoaded ? player?.positionMs ?? 0 : trim?.startMs ?? 0;
+  const isPlayingTrack = trackLoaded && isPlaying;
+  const durationMs = trim?.durationMs ?? track?.durationMs ?? 0;
 
   const togglePreview = async () => {
+    const positionMs = store.getState().player?.positionMs ?? trim?.startMs ?? 0;
     if (isPlayingTrack || isPreviewing) {
       await playback.toggle();
       return;
@@ -77,39 +90,38 @@ export function TrackEditorSheet({index, onClose}: {index: number; onClose: () =
   };
 
   return (
-    <Sheet title={track?.title ?? 'Трек'} onClose={onClose}>
+    <Sheet title={track?.title ?? 'Трек'} onClose={onClose} height="large">
       <SegmentedTabs items={TAB_ITEMS} active={tab} onChange={setTab} />
       <View style={styles.transport}>
-        <WideButton
-          label={isPlayingTrack ? 'Пауза' : 'Прослушать'}
-          variant="primary"
-          onPress={togglePreview}
-          disabled={!track}
+        <View style={styles.transportButton}>
+          <WideButton
+            label={isPlayingTrack ? 'Пауза' : 'Прослушать'}
+            variant="primary"
+            onPress={togglePreview}
+            disabled={!track}
+          />
+        </View>
+        <TransportPosition
+          positionMs={isPlayingTrack ? undefined : trim?.startMs}
+          durationMs={durationMs}
         />
-        <Text style={styles.position}>
-          {seconds(positionMs)} / {seconds(trim?.durationMs ?? track?.durationMs ?? 0)} с
-        </Text>
       </View>
 
       {tab === 'trim' ? (
         <>
           {trim ? (
             <>
-              <WaveformTrim
-                peaks={waveform?.peaks ?? []}
+              <WaveformWithPosition
                 durationMs={trim.durationMs}
-                startMs={trim.startMs}
-                endMs={trim.endMs}
-                positionMs={positionMs}
                 onSeek={position => playback.previewTrackAt(index, position)}
                 onCommit={(startMs, endMs) => playback.applyTrim({startMs, endMs})}
               />
               {waveform?.loading ? <Hint>Строю волну…</Hint> : null}
               {waveform?.error ? <Hint>Волна недоступна — обрезка всё равно работает.</Hint> : null}
-              <Hint>
+              <Text style={styles.note}>
                 Играет {seconds(trim.effectiveMs)} с из {seconds(trim.durationMs)}
                 {trim.isCurrent ? ' · применяется сразу' : ''}
-              </Hint>
+              </Text>
               <WideButton
                 label="Сбросить трим"
                 onPress={() => playback.applyTrim(trimReset(trim.durationMs))}
@@ -137,18 +149,23 @@ export function TrackEditorSheet({index, onClose}: {index: number; onClose: () =
               const value = eqBandValues[band.key];
               return (
                 <View key={band.key} style={styles.band}>
-                  <Text style={styles.db}>{formatDb(value)}</Text>
+                  <Text style={styles.db} numberOfLines={1}>
+                    {formatDb(value)}
+                  </Text>
                   <VerticalSlider
                     value={value}
                     min={EQ_MIN_DB}
                     max={EQ_MAX_DB}
                     step={EQ_STEP_DB}
+                    height={sizes.slider}
                     accessibilityLabel={`Полоса ${band.label}`}
                     valueText={formatDb(value)}
                     onChange={next => playback.applyEq(bandPatch(band.key, next), {commit: false})}
                     onCommit={next => playback.applyEq(bandPatch(band.key, next))}
                   />
-                  <Text style={styles.frequency}>{band.label}</Text>
+                  <Text style={styles.frequency} numberOfLines={1}>
+                    {band.label}
+                  </Text>
                 </View>
               );
             })}
@@ -161,17 +178,100 @@ export function TrackEditorSheet({index, onClose}: {index: number; onClose: () =
         </>
       )}
 
-      <WideButton label="Удалить трек" variant="danger" onPress={remove} />
+      {confirmRemove ? (
+        <View style={styles.confirm}>
+          <Hint>Трек будет убран из этого альбома. Файл останется в библиотеке.</Hint>
+          <View style={styles.confirmRow}>
+            <View style={styles.flex}>
+              <WideButton label="Отмена" onPress={() => setConfirmRemove(false)} />
+            </View>
+            <View style={styles.flex}>
+              <WideButton label="Убрать" variant="danger" onPress={remove} />
+            </View>
+          </View>
+        </View>
+      ) : (
+        <WideButton label="Удалить трек" variant="ghost" onPress={() => setConfirmRemove(true)} />
+      )}
     </Sheet>
   );
 }
 
+/** Подпись времени обновляется независимо от остального редактора. */
+function TransportPosition({positionMs, durationMs}: {positionMs?: number; durationMs: number}) {
+  const livePosition = useAppSelector(state => state.player?.positionMs ?? 0);
+  const current = positionMs ?? livePosition;
+  return (
+    <View style={styles.positionSlot}>
+      <Text style={styles.position} numberOfLines={1}>
+        {seconds(current)} / {seconds(durationMs)} с
+      </Text>
+    </View>
+  );
+}
+
+/** Playhead волны подписан на позицию отдельно, чтобы тик не перерисовывал вкладки и ползунки. */
+function WaveformWithPosition({
+  durationMs,
+  onSeek,
+  onCommit,
+}: {
+  durationMs: number;
+  onSeek: (positionMs: number) => void;
+  onCommit: (startMs: number, endMs: number) => void;
+}) {
+  const trim = useAppSelector(state => state.trim);
+  const waveform = useAppSelector(state => state.waveform);
+  const positionMs = useAppSelector(state => state.player?.positionMs ?? state.trim?.startMs ?? 0);
+  if (!trim) {
+    return null;
+  }
+  return (
+    <WaveformTrim
+      peaks={waveform?.peaks ?? []}
+      durationMs={durationMs}
+      startMs={trim.startMs}
+      endMs={trim.endMs}
+      positionMs={positionMs}
+      onSeek={onSeek}
+      onCommit={onCommit}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  transport: {flexDirection: 'row', alignItems: 'center', gap: 12},
-  position: {color: colors.textSecondary, fontSize: typography.caption},
-  chipRow: {flexDirection: 'row', gap: 8, flexWrap: 'wrap'},
-  sliders: {flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end'},
-  band: {alignItems: 'center', gap: 6, flex: 1},
-  db: {color: colors.textPrimary, fontSize: typography.tiny, fontWeight: '600'},
-  frequency: {color: colors.textSecondary, fontSize: typography.tiny},
+  confirm: {gap: spacing.sm},
+  confirmRow: {flexDirection: 'row', gap: spacing.sm},
+  flex: {flex: 1},
+  transport: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, height: sizes.touch},
+  transportButton: {flex: 1},
+  positionSlot: {width: 108, alignItems: 'flex-end'},
+  position: {
+    ...type.caption,
+    color: colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  note: {...type.caption, color: colors.textMuted},
+  chipRow: {flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap'},
+  sliders: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'flex-start',
+    paddingTop: spacing.xs,
+  },
+  band: {alignItems: 'center', gap: spacing.xs, flex: 1},
+  db: {
+    ...type.caption,
+    color: colors.textPrimary,
+    fontWeight: '600',
+    width: 64,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  frequency: {
+    ...type.micro,
+    color: colors.textMuted,
+    width: 64,
+    textAlign: 'center',
+  },
 });

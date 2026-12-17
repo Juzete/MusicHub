@@ -1,120 +1,213 @@
-import React, {useState} from 'react';
-import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {
+  Animated,
+  BackHandler,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {seconds} from '../../../domain/album/duration';
-import {colors, typography} from '../../../app/theme/tokens';
-import {useAppServices, useAppState} from '../../../app/providers';
-import {Screen} from '../../components/Screen';
+import {albumTint} from '../../../app/theme/album-tint';
+import {colors, motion, radius, sizes, spacing, type} from '../../../app/theme/tokens';
+import {absoluteFill} from '../../../app/theme/layout';
+import {useAppSelector, useAppServices} from '../../../app/providers';
 import {CoverArt} from '../../components/CoverArt';
+import {IconButton} from '../../components/IconButton';
+import {useReducedMotion} from '../../hooks/useReducedMotion';
 
-/** Полноэкранный плеер (S3/S6): обложка и цвет трека, прогресс с перемоткой, prev/play/next. */
+/** Полноэкранный плеер — продолжение мини-плеера, а не отдельный экран навигации. */
 export function PlayerScreen({onClose}: {onClose: () => void}) {
-  const {player, queue, playingTracks, albums, playingAlbumId} = useAppState();
+  const insets = useSafeAreaInsets();
   const {playback} = useAppServices();
-  const {width} = useWindowDimensions();
+  const {width, height} = useWindowDimensions();
+  const appear = useRef(new Animated.Value(0)).current;
+  const dragY = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
 
-  const tracks = playingTracks.length > 0 ? playingTracks : queue;
-  const track = player ? tracks[player.index] : tracks[0];
-  const album = albums.find(item => item.id === playingAlbumId);
-  const tint = track?.coverColor ?? album?.coverColor ?? colors.surfaceRaised;
-  const durationMs = player?.effectiveDurationMs ?? track?.durationMs ?? 0;
-  const positionMs = player?.positionMs ?? 0;
-  const coverSize = Math.min(width - 80, 300);
+  const isPlaying = useAppSelector(state => state.player?.isPlaying ?? false);
+  const index = useAppSelector(state => state.player?.index ?? 0);
+  const playlists = useAppSelector(state =>
+    state.playingTracks.length > 0 ? state.playingTracks : state.queue,
+  );
+  const track = playlists[index];
+  const album = useAppSelector(state =>
+    state.albums.find(item => item.id === state.playingAlbumId),
+  );
+  const durationMs = useAppSelector(
+    state =>
+      state.player?.effectiveDurationMs ??
+      (state.playingTracks.length > 0 ? state.playingTracks : state.queue)[state.player?.index ?? 0]
+        ?.durationMs ??
+      0,
+  );
+  const tint = albumTint(track?.coverColor ?? album?.coverColor);
+  const coverSize = Math.max(160, Math.min(width - 80, height * 0.36, 320));
   const trimmed = track != null && ((track.trimStartMs ?? 0) > 0 || (track.trimEndMs ?? 0) > 0);
 
+  useEffect(() => {
+    if (reduced) {
+      appear.setValue(1);
+      return;
+    }
+    Animated.spring(appear, {
+      toValue: 1,
+      useNativeDriver: true,
+      stiffness: motion.spring.stiffness,
+      damping: motion.spring.damping,
+    }).start();
+  }, [appear, reduced]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [onClose]);
+
+  const translateY = appear.interpolate({inputRange: [0, 1], outputRange: [48, 0]});
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) =>
+          gesture.dy > 12 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        onPanResponderMove: (_event, gesture) => dragY.setValue(Math.max(0, gesture.dy)),
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dy > 120) {
+            onClose();
+            return;
+          }
+          Animated.spring(dragY, {
+            toValue: 0,
+            useNativeDriver: true,
+            stiffness: motion.spring.stiffness,
+            damping: motion.spring.damping,
+          }).start();
+        },
+        onPanResponderTerminate: () => dragY.setValue(0),
+      }),
+    [dragY, onClose],
+  );
+
   return (
-    <View style={styles.root}>
-      <View style={[StyleSheet.absoluteFill, {backgroundColor: tint}]} />
-      <View style={[StyleSheet.absoluteFill, styles.scrim]} />
-      <Screen style={styles.transparent}>
+    <Animated.View
+      {...pan.panHandlers}
+      accessibilityViewIsModal
+      style={[
+        styles.root,
+        {
+          backgroundColor: tint.base,
+          opacity: appear,
+          transform: [{translateY: Animated.add(translateY, dragY)}],
+        },
+      ]}
+    >
+      <View style={[styles.glow, {backgroundColor: tint.strong}]} />
+      <View style={styles.scrim} />
+      <View style={{paddingTop: insets.top}}>
         <View style={styles.topBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Свернуть"
-            onPress={onClose}
-            style={styles.iconButton}
-          >
-            <Text style={styles.closeLabel}>⌄</Text>
-          </Pressable>
-          <Text style={styles.albumName} numberOfLines={1}>
+          <IconButton icon="chevronDown" label="Свернуть" tone="plain" onPress={onClose} />
+          <Text style={styles.context} numberOfLines={1}>
             {album?.title ?? 'Плеер'}
           </Text>
-          <View style={styles.iconButton} />
+          <View style={styles.topSpacer} />
         </View>
+      </View>
 
-        <View style={styles.body}>
+      <View style={[styles.body, {paddingBottom: Math.max(insets.bottom, spacing.xl)}]}>
+        <View style={styles.coverWrap}>
           <CoverArt
             seed={track?.path ?? album?.id ?? 'cover'}
             title={track?.title ?? album?.title ?? '♪'}
             size={coverSize}
             color={track?.coverColor ?? album?.coverColor}
             imageUri={track?.coverPath ?? album?.coverPath}
+            rounded={radius.xl + 4}
           />
+        </View>
+
+        <View style={styles.titleSlot}>
           <Text style={styles.title} numberOfLines={2}>
             {track?.title ?? 'Ничего не играет'}
           </Text>
-          {album ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {album.title}
-            </Text>
-          ) : null}
-          {trimmed && track ? (
-            <Text style={styles.trim}>
-              Окно {seconds(track.trimStartMs ?? 0)}–{seconds(track.trimEndMs ?? 0)} с
-            </Text>
-          ) : null}
+        </View>
+        <Text style={styles.subtitle} numberOfLines={1}>
+          {album?.title ?? ' '}
+        </Text>
+        <Text style={styles.trim} numberOfLines={1}>
+          {trimmed && track
+            ? `Окно ${seconds(track.trimStartMs ?? 0)}–${seconds(track.trimEndMs ?? 0)} с`
+            : ' '}
+        </Text>
 
-          <SeekBar positionMs={positionMs} durationMs={durationMs} onSeek={playback.seek} />
+        <View style={styles.seekArea}>
+          <SeekBar durationMs={durationMs} onSeek={playback.seek} />
           <View style={styles.times}>
-            <Text style={styles.time}>{seconds(positionMs)}</Text>
-            <Text style={styles.time}>{seconds(durationMs)}</Text>
-          </View>
-
-          <View style={styles.controls}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Предыдущий"
-              onPress={() => playback.previous()}
-              style={styles.iconButton}
-            >
-              <Text style={styles.controlLabel}>⏮</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={player?.isPlaying ? 'Пауза' : 'Играть'}
-              onPress={() => playback.toggle()}
-              style={styles.playButton}
-            >
-              <Text style={styles.playLabel}>{player?.isPlaying ? '❚❚' : '▶'}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Следующий"
-              onPress={() => playback.next()}
-              style={styles.iconButton}
-            >
-              <Text style={styles.controlLabel}>⏭</Text>
-            </Pressable>
+            <PositionLabel />
+            <Text style={[styles.time, styles.duration]} numberOfLines={1}>
+              {seconds(durationMs)}
+            </Text>
           </View>
         </View>
-      </Screen>
-    </View>
+
+        <View style={styles.controls}>
+          <IconButton
+            icon="prev"
+            label="Предыдущий"
+            tone="plain"
+            size={sizes.transportSmall}
+            onPress={() => playback.previous()}
+          />
+          <IconButton
+            icon={isPlaying ? 'pause' : 'play'}
+            label={isPlaying ? 'Пауза' : 'Играть'}
+            tone="primary"
+            size={sizes.transport}
+            onPress={() => playback.toggle()}
+          />
+          <IconButton
+            icon="next"
+            label="Следующий"
+            tone="plain"
+            size={sizes.transportSmall}
+            onPress={() => playback.next()}
+          />
+        </View>
+      </View>
+    </Animated.View>
   );
 }
 
-function SeekBar({
-  positionMs,
-  durationMs,
-  onSeek,
-}: {
-  positionMs: number;
-  durationMs: number;
-  onSeek: (positionMs: number) => void;
-}) {
+/** Тик позиции перерисовывает только подпись, а не весь плеер. */
+function PositionLabel() {
+  const positionMs = useAppSelector(state => state.player?.positionMs ?? 0);
+  return (
+    <Text style={[styles.time, styles.position]} numberOfLines={1}>
+      {seconds(positionMs)}
+    </Text>
+  );
+}
+
+function SeekBar({durationMs, onSeek}: {durationMs: number; onSeek: (positionMs: number) => void}) {
+  const positionMs = useAppSelector(state => state.player?.positionMs ?? 0);
   const [width, setWidth] = useState(0);
   const ratio = durationMs > 0 ? Math.max(0, Math.min(1, positionMs / durationMs)) : 0;
 
   return (
-    <View
+    <Pressable
+      accessibilityRole="adjustable"
+      accessibilityLabel="Перемотка"
+      accessibilityValue={{
+        min: 0,
+        max: Math.round(durationMs / 1000),
+        now: Math.round(positionMs / 1000),
+        text: seconds(positionMs),
+      }}
       style={styles.seekTrack}
       onLayout={event => setWidth(event.nativeEvent.layout.width)}
       onStartShouldSetResponder={() => true}
@@ -127,59 +220,73 @@ function SeekBar({
       }}
     >
       <View style={[styles.seekFill, {width: `${Math.round(ratio * 100)}%`}]} />
-    </View>
+      <View
+        pointerEvents="none"
+        style={[styles.seekThumb, {left: Math.max(0, Math.round(ratio * width) - 5)}]}
+      />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: colors.background},
-  transparent: {backgroundColor: 'transparent'},
-  scrim: {backgroundColor: 'rgba(10,10,12,0.62)'},
+  root: {...absoluteFill, zIndex: 40, elevation: 40},
+  glow: {position: 'absolute', left: -80, right: -80, top: -120, height: 460, borderRadius: 400},
+  scrim: {...absoluteFill, backgroundColor: 'rgba(6,7,9,0.22)'},
   topBar: {
+    height: sizes.header,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingTop: 8,
+    paddingHorizontal: spacing.md,
   },
-  albumName: {
+  context: {...type.caption, color: colors.textSecondary, flex: 1, textAlign: 'center'},
+  topSpacer: {width: sizes.iconButton},
+  body: {flex: 1, alignItems: 'center', paddingHorizontal: spacing.xxl},
+  coverWrap: {
+    marginTop: spacing.sm,
+    borderRadius: radius.xl + 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 28,
+    shadowOffset: {width: 0, height: 16},
+    elevation: 16,
+  },
+  titleSlot: {minHeight: 64, justifyContent: 'center', marginTop: spacing.xl},
+  title: {...type.title, color: colors.textPrimary, textAlign: 'center'},
+  subtitle: {...type.label, color: colors.textSecondary, marginTop: 2, textAlign: 'center'},
+  trim: {...type.micro, color: colors.accent, marginTop: 4, textAlign: 'center'},
+  seekArea: {width: '100%', marginTop: spacing.lg},
+  seekTrack: {height: 24, justifyContent: 'center'},
+  seekFill: {
+    position: 'absolute',
+    left: 0,
+    top: 10,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.accent,
+  },
+  seekThumb: {
+    position: 'absolute',
+    top: 7,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.textPrimary,
+  },
+  times: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 2},
+  time: {
+    ...type.caption,
     color: colors.textSecondary,
-    fontSize: typography.caption,
-    flex: 1,
-    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
   },
-  iconButton: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
-  closeLabel: {color: colors.textPrimary, fontSize: 26, lineHeight: 30},
-  body: {flex: 1, alignItems: 'center', paddingHorizontal: 28, paddingVertical: 20},
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.heading,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginTop: 24,
-  },
-  subtitle: {color: colors.textSecondary, fontSize: typography.label, marginTop: 4},
-  trim: {color: colors.accent, fontSize: typography.tiny, marginTop: 6},
-  seekTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    width: '100%',
-    marginTop: 24,
-    overflow: 'hidden',
-  },
-  seekFill: {height: 6, backgroundColor: colors.accent},
-  times: {flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 6},
-  time: {color: colors.textSecondary, fontSize: typography.tiny},
-  controls: {flexDirection: 'row', alignItems: 'center', gap: 28, marginTop: 24},
-  playButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.primary,
+  position: {width: 44},
+  duration: {width: 44, textAlign: 'right'},
+  controls: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.xxl + spacing.xs,
+    height: sizes.transport,
+    marginTop: spacing.xl,
   },
-  playLabel: {color: colors.textPrimary, fontSize: 26, fontWeight: '700'},
-  controlLabel: {color: colors.textPrimary, fontSize: 30},
 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import {fireEvent, screen, waitFor} from '@testing-library/react-native';
 import type {ImportUseCases} from '../application/import/import-use-cases';
+import {createNoticeCenter} from '../application/notices/notice-center';
 import {createPlayerStore} from '../application/player/player-store';
 import type {PlaybackUseCases} from '../application/player/use-cases';
 import {renderWithServices} from '../presentation/test-utils/renderWithServices';
@@ -48,7 +49,8 @@ function buildServices() {
     clearCookies: jest.fn(),
     onPendingShare: jest.fn(() => () => {}),
   } as unknown as ImportUseCases;
-  const services: AppServices = {store, playback, importer};
+  const notices = createNoticeCenter();
+  const services: AppServices = {store, playback, importer, notices};
   return {services, playback, importer};
 }
 

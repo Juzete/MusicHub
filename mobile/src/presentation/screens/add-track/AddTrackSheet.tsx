@@ -1,22 +1,16 @@
 import React, {useState} from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
-import {colors, typography} from '../../../app/theme/tokens';
-import {useAppServices, useAppState} from '../../../app/providers';
+import {colors, radius, spacing, type} from '../../../app/theme/tokens';
+import {useAppSelector, useAppServices} from '../../../app/providers';
 import {Sheet} from '../../components/Sheet';
 import {WideButton} from '../../components/WideButton';
 import {Hint} from '../../components/Hint';
-import {StatusText} from '../../components/StatusText';
+import {Icon} from '../../components/Icon';
 
-function phaseLabel(phase: string | null): string {
-  if (phase === 'download') {
-    return 'Скачиваю видео…';
-  }
-  if (phase === 'extract') {
-    return 'Извлекаю звук…';
-  }
-  return 'Готовим трек…';
-}
-
+/**
+ * Добавление трека. Форма показывает один текущий способ; ход импорта живёт в уведомлении,
+ * поэтому смена фаз не меняет высоту и положение полей.
+ */
 export function AddTrackSheet({
   onClose,
   onOpenCookies,
@@ -24,8 +18,11 @@ export function AddTrackSheet({
   onClose: () => void;
   onOpenCookies: () => void;
 }) {
-  const {busy, cookies, tracks, queue, importProgress, importPhase, status} = useAppState();
   const {importer, playback} = useAppServices();
+  const busy = useAppSelector(state => state.busy);
+  const cookies = useAppSelector(state => state.cookies);
+  const tracks = useAppSelector(state => state.tracks);
+  const queue = useAppSelector(state => state.queue);
   const [link, setLink] = useState('');
   const [title, setTitle] = useState('');
 
@@ -47,51 +44,12 @@ export function AddTrackSheet({
     const requestedTitle = title.trim();
     setLink('');
     setTitle('');
-    // Keep the sheet open: it is also the place where progress and «Отмена» live.
     importer.resolveLink(url, requestedTitle || undefined);
   };
 
   return (
-    <Sheet title="Добавить трек" onClose={onClose}>
-      {busy ? (
-        <View style={styles.progressBox}>
-          <Text style={styles.progressLabel}>
-            {phaseLabel(importPhase)}
-            {importProgress != null ? ` · ${Math.round(importProgress * 100)}%` : ''}
-          </Text>
-          <View style={styles.progressTrack}>
-            <View
-              style={[styles.progressFill, {width: `${Math.round((importProgress ?? 0) * 100)}%`}]}
-            />
-          </View>
-          <WideButton label="Отмена" onPress={() => importer.cancelImport()} />
-        </View>
-      ) : null}
-      <StatusText status={status} />
-      {library.length > 0 && (
-        <>
-          <Text style={styles.label}>Из библиотеки</Text>
-          <View style={styles.libraryList}>
-            {library.map(track => (
-              <Pressable
-                key={track.path}
-                accessibilityRole="button"
-                accessibilityLabel={`Добавить ${track.title}`}
-                onPress={() => playback.addLibraryTrackToAlbum(track.path)}
-                style={styles.libraryRow}
-              >
-                <Text style={styles.libraryTitle} numberOfLines={1}>
-                  {track.title}
-                </Text>
-                <Text style={styles.libraryAdd}>＋</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Hint>Эти файлы уже импортированы, но ещё не в этом альбоме.</Hint>
-        </>
-      )}
-
-      <Text style={styles.label}>Ссылка</Text>
+    <Sheet title="Добавить трек" onClose={onClose} height="large">
+      <Text style={styles.section}>Ссылка</Text>
       <TextInput
         value={link}
         onChangeText={setLink}
@@ -101,86 +59,117 @@ export function AddTrackSheet({
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
+        editable={!busy}
+        accessibilityLabel="Ссылка"
       />
-      <Text style={styles.label}>Название (необязательно)</Text>
       <TextInput
         value={title}
         onChangeText={setTitle}
-        placeholder="Как назвать трек"
+        placeholder="Название (необязательно)"
         placeholderTextColor={colors.textPlaceholder}
         accessibilityLabel="Название трека"
         style={styles.input}
         editable={!busy}
       />
-      <View style={styles.buttonRow}>
-        <WideButton label="Вставить из буфера" onPress={paste} />
-        <WideButton
-          label="Добавить"
-          variant="primary"
-          onPress={add}
-          disabled={link.trim().length === 0 || busy}
-        />
+      <View style={styles.row}>
+        <View style={styles.flex}>
+          <WideButton label="Вставить из буфера" onPress={paste} disabled={busy} />
+        </View>
+        <View style={styles.flex}>
+          <WideButton
+            label="Добавить"
+            variant="primary"
+            onPress={add}
+            disabled={link.trim().length === 0 || busy}
+          />
+        </View>
       </View>
       <Hint>
-        Ссылку можно скопировать в TikTok или YouTube. Для TikTok приложение откроет страницу и
-        заберёт видео само — обычно это пара секунд.
+        Ссылку можно скопировать в TikTok или YouTube. Приложение само заберёт видео и извлечёт
+        звук; прогресс появится внизу.
       </Hint>
 
-      <Text style={styles.label}>Файл</Text>
+      {library.length > 0 ? (
+        <>
+          <Text style={styles.section}>Из библиотеки</Text>
+          <View style={styles.library}>
+            {library.map(track => (
+              <Pressable
+                key={track.path}
+                accessibilityRole="button"
+                accessibilityLabel={`Добавить ${track.title}`}
+                onPress={() => playback.addLibraryTrackToAlbum(track.path)}
+                style={({pressed}) => [styles.libraryRow, pressed && styles.pressed]}
+              >
+                <Text style={styles.libraryTitle} numberOfLines={1}>
+                  {track.title}
+                </Text>
+                <Icon name="plus" size={18} color={colors.accent} />
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      <Text style={styles.section}>Файл</Text>
       <Hint>
         Поделись видео или аудиофайлом в Juzete MusicHub из галереи или другого приложения — после
-        выбора альбома трек появится здесь автоматически.
+        выбора альбома трек появится здесь.
       </Hint>
 
-      <Text style={styles.label}>Cookies</Text>
-      <Hint>
-        {cookies.present
-          ? `Подключены: ${cookies.cookies} строк${cookies.hasTiktok ? ', TikTok есть' : ''}`
-          : 'Не подключены. Нужны сайтам, которые требуют вход.'}
-      </Hint>
-      <View style={styles.buttonRow}>
-        <WideButton label={cookies.present ? 'Обновить' : 'Получить'} onPress={onOpenCookies} />
-        {cookies.present && <WideButton label="Убрать" onPress={() => importer.clearCookies()} />}
+      <View style={styles.cookiesRow}>
+        <View style={styles.flex}>
+          <Text style={styles.section}>Cookies</Text>
+          <Hint>
+            {cookies.present
+              ? `Подключены: ${cookies.cookies} строк${cookies.hasTiktok ? ', TikTok есть' : ''}`
+              : 'Не подключены. Нужны сайтам, которые требуют вход.'}
+          </Hint>
+        </View>
+        <View style={styles.cookieActions}>
+          <WideButton
+            label={cookies.present ? 'Обновить' : 'Получить'}
+            variant="ghost"
+            onPress={onOpenCookies}
+          />
+          {cookies.present ? (
+            <WideButton label="Убрать" variant="ghost" onPress={() => importer.clearCookies()} />
+          ) : null}
+        </View>
       </View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  label: {
-    color: colors.textSecondary,
-    fontSize: typography.tiny,
+  section: {
+    ...type.micro,
+    color: colors.textMuted,
     textTransform: 'uppercase',
-    marginTop: 14,
+    letterSpacing: 1,
   },
   input: {
+    ...type.body,
+    minHeight: 48,
     backgroundColor: colors.surfaceRaised,
     color: colors.textPrimary,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.lg,
   },
-  buttonRow: {flexDirection: 'row', gap: 10, marginTop: 10},
-  progressBox: {gap: 8, marginTop: 6},
-  progressLabel: {color: colors.textSecondary, fontSize: typography.caption},
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.control,
-    overflow: 'hidden',
-  },
-  progressFill: {height: 6, backgroundColor: colors.accent},
-  libraryList: {gap: 6},
+  row: {flexDirection: 'row', gap: spacing.sm},
+  flex: {flex: 1},
+  library: {gap: spacing.xs},
   libraryRow: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: colors.surfaceRaised,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.lg,
   },
-  libraryTitle: {color: colors.textPrimary, fontSize: typography.body, flex: 1, marginRight: 8},
-  libraryAdd: {color: colors.accent, fontSize: 18, fontWeight: '700'},
+  libraryTitle: {...type.body, color: colors.textPrimary, flex: 1, marginRight: spacing.sm},
+  pressed: {opacity: 0.7},
+  cookiesRow: {flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm},
+  cookieActions: {gap: spacing.xs},
 });

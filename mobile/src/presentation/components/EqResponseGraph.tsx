@@ -1,18 +1,28 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {colors, typography} from '../../app/theme/tokens';
+import Svg, {Defs, Line, LinearGradient, Path, Stop} from 'react-native-svg';
+import {colors, radius, type} from '../../app/theme/tokens';
 import {EQ_GRAPH_MAX_HZ, EQ_GRAPH_MIN_HZ, eqCurve, type EqBandValues} from '../../domain/eq/bands';
 import {EQ_MAX_DB, EQ_MIN_DB} from '../../domain/eq/presets';
 
 const POINTS = 60;
+const VIEW_WIDTH = 300;
+const HEIGHT = 128;
 
-/** Кривая АЧХ из текущих четырёх полос: наглядная «волна частот» без микрофона и фейков. */
+/** Кривая АЧХ из текущих полос: гладкая линия в неподвижной рамке, без живого микрофона. */
 export function EqResponseGraph({values}: {values: EqBandValues}) {
   const curve = eqCurve(values, POINTS);
   const span = EQ_MAX_DB - EQ_MIN_DB;
-  const height = 128;
-  const center = height / 2;
+  const center = HEIGHT / 2;
   const half = center - 8;
+  const points = curve.map((db, index) => ({
+    x: (index / (POINTS - 1)) * VIEW_WIDTH,
+    y: center - (db / span) * half * 2,
+  }));
+  const line = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+    .join(' ');
+  const area = `${line} L ${VIEW_WIDTH} ${center} L 0 ${center} Z`;
 
   return (
     <View
@@ -20,28 +30,39 @@ export function EqResponseGraph({values}: {values: EqBandValues}) {
       accessibilityLabel="График амплитудно-частотной характеристики"
       style={styles.wrap}
     >
-      <View style={[styles.graph, {height}]}>
-        <View style={[styles.zero, {top: center}]} />
-        {curve.map((db, index) => {
-          const barHeight = Math.max(1, (Math.abs(db) / span) * half * 2);
-          const top = db >= 0 ? center - barHeight : center;
-          return (
-            <View
-              key={index}
-              style={[
-                styles.bar,
-                {
-                  left: `${(index / POINTS) * 100}%`,
-                  width: `${100 / POINTS - 0.25}%`,
-                  top,
-                  height: barHeight,
-                  backgroundColor: db >= 0 ? colors.accent : colors.textSecondary,
-                  opacity: 0.35 + Math.min(1, Math.abs(db) / 12) * 0.65,
-                },
-              ]}
-            />
-          );
-        })}
+      <View style={styles.graph}>
+        <Svg
+          width="100%"
+          height={HEIGHT}
+          viewBox={`0 0 ${VIEW_WIDTH} ${HEIGHT}`}
+          preserveAspectRatio="none"
+        >
+          <Defs>
+            <LinearGradient id="eqFill" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.accent} stopOpacity="0.26" />
+              <Stop offset="0.5" stopColor={colors.accent} stopOpacity="0.10" />
+              <Stop offset="1" stopColor={colors.accent} stopOpacity="0.26" />
+            </LinearGradient>
+          </Defs>
+          <Line
+            x1="0"
+            y1={center}
+            x2={VIEW_WIDTH}
+            y2={center}
+            stroke="rgba(255,255,255,0.16)"
+            strokeWidth="1"
+            strokeDasharray="3 5"
+          />
+          <Path d={area} fill="url(#eqFill)" />
+          <Path
+            d={line}
+            fill="none"
+            stroke={colors.accent}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
       </View>
       <View style={styles.axis}>
         <Text style={styles.axisLabel}>{EQ_GRAPH_MIN_HZ} Гц</Text>
@@ -53,21 +74,13 @@ export function EqResponseGraph({values}: {values: EqBandValues}) {
 }
 
 const styles = StyleSheet.create({
-  wrap: {gap: 4},
+  wrap: {gap: 6},
   graph: {
-    position: 'relative',
-    borderRadius: 12,
+    height: HEIGHT,
+    borderRadius: radius.lg,
     backgroundColor: colors.surfaceRaised,
     overflow: 'hidden',
   },
-  zero: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.textPlaceholder,
-  },
-  bar: {position: 'absolute'},
-  axis: {flexDirection: 'row', justifyContent: 'space-between'},
-  axisLabel: {color: colors.textMuted, fontSize: typography.tiny},
+  axis: {flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2},
+  axisLabel: {...type.micro, color: colors.textMuted, fontVariant: ['tabular-nums']},
 });

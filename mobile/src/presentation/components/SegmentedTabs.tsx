@@ -1,10 +1,10 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {colors, typography} from '../../app/theme/tokens';
+import {colors, radius, spacing, type} from '../../app/theme/tokens';
 
 export type Segment = {key: string; label: string};
 
-/** Две (или больше) таба одной строкой; активный получает акцентную подложку. */
+/** Ряд вкладок фиксированной высоты; активная отмечается тоном, а не изменением ширины. */
 export function SegmentedTabs({
   items,
   active,
@@ -27,7 +27,9 @@ export function SegmentedTabs({
             onPress={() => onChange(item.key)}
             style={[styles.tab, selected && styles.active]}
           >
-            <Text style={[styles.label, selected && styles.activeLabel]}>{item.label}</Text>
+            <Text style={[styles.label, selected && styles.activeLabel]} numberOfLines={1}>
+              {item.label}
+            </Text>
           </Pressable>
         );
       })}
@@ -38,13 +40,14 @@ export function SegmentedTabs({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: 6,
-    padding: 4,
-    borderRadius: 12,
+    gap: spacing.xs,
+    padding: spacing.xs,
+    height: 48,
+    borderRadius: radius.md,
     backgroundColor: colors.surfaceRaised,
   },
-  tab: {flex: 1, alignItems: 'center', borderRadius: 9, paddingVertical: 9},
-  active: {backgroundColor: colors.primary},
-  label: {color: colors.textSecondary, fontSize: typography.label, fontWeight: '600'},
-  activeLabel: {color: colors.textPrimary},
+  tab: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md - 2},
+  active: {backgroundColor: colors.control},
+  label: {...type.label, color: colors.textMuted},
+  activeLabel: {color: colors.textPrimary, fontWeight: '600'},
 });

@@ -94,7 +94,10 @@ export function VerticalSlider({
         {min < 0 && max > 0 ? <View style={[styles.zero, {top: height / 2}]} /> : null}
         <View style={[styles.fill, {top: fillTop, height: Math.max(0, fillHeight)}]} />
       </View>
-      <View pointerEvents="none" style={[styles.knob, {top: clamp(valueY - 9, -9, height - 9)}]} />
+      <View
+        pointerEvents="none"
+        style={[styles.knob, {transform: [{translateY: clamp(valueY - 9, -9, height - 9)}]}]}
+      />
     </View>
   );
 }
@@ -125,6 +128,7 @@ const styles = StyleSheet.create({
   },
   knob: {
     position: 'absolute',
+    top: 0,
     width: 18,
     height: 18,
     borderRadius: 9,

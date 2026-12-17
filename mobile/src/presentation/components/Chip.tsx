@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';
-import {colors, typography} from '../../app/theme/tokens';
+import {colors, radius, spacing, type} from '../../app/theme/tokens';
 
 export function Chip({
   label,
@@ -17,20 +17,26 @@ export function Chip({
       accessibilityLabel={label}
       accessibilityState={{selected: active}}
       onPress={onPress}
-      style={[styles.chip, active && styles.active]}
+      style={({pressed}) => [styles.chip, active && styles.active, pressed && styles.pressed]}
     >
-      <Text style={styles.text}>{label}</Text>
+      <Text style={[styles.text, active && styles.activeText]}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 20,
+    height: 36,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
     backgroundColor: colors.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
   },
-  active: {backgroundColor: colors.primary},
-  text: {color: colors.textPrimary, fontSize: typography.label},
+  active: {backgroundColor: colors.accent},
+  pressed: {opacity: 0.75},
+  text: {...type.label, color: colors.textSecondary},
+  activeText: {color: colors.onAccent, fontWeight: '600'},
 });

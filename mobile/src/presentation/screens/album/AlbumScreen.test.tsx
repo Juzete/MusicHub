@@ -54,7 +54,7 @@ describe('AlbumScreen', () => {
   it('показывает название альбома', async () => {
     await renderScreen();
 
-    expect(screen.getByText('Мой альбом')).toBeTruthy();
+    expect(screen.getAllByText('Мой альбом').length).toBeGreaterThan(0);
   });
 
   it('пустой альбом показывает подсказку', async () => {
@@ -70,27 +70,40 @@ describe('AlbumScreen', () => {
     expect(screen.getByText('Title 2')).toBeTruthy();
   });
 
-  it('ошибка импорта видна как статус', async () => {
+  it('не выводит служебный статус под шапкой', async () => {
     await renderScreen({status: 'Ошибка IMPORT_FAILED: boom'});
 
-    expect(screen.getByText(/Ошибка IMPORT_FAILED/)).toBeTruthy();
+    expect(screen.queryByText(/Ошибка IMPORT_FAILED/)).toBeNull();
   });
 
-  it('long-press выбирает трек и показывает действия', async () => {
+  it('long-press открывает шторку действий и не двигает список', async () => {
     await renderScreen({queue: [track1, track2]});
 
     fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
 
-    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Настроить трек'})).toBeTruthy());
+    expect(screen.getByRole('button', {name: 'Переименовать'})).toBeTruthy();
+    expect(screen.queryByText(/Выбрано: 1/)).toBeNull();
+  });
+
+  it('«Выбрать ещё» включает выбор в том же слоте шапки', async () => {
+    await renderScreen({queue: [track1, track2]});
+
+    fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Выбрать ещё'})).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', {name: 'Выбрать ещё'}));
+
+    await waitFor(() => expect(screen.getByText('Выбрано: 1')).toBeTruthy());
+    expect(screen.getByRole('button', {name: 'Настроить'})).toBeTruthy();
     expect(screen.getByRole('button', {name: 'Удалить'})).toBeTruthy();
   });
 
-  it('переименовывает выбранный трек через шит', async () => {
+  it('переименовывает трек внутри шторки действий', async () => {
     const renameTrack = jest.fn(async () => true);
     await renderScreen({tracks: [track1], queue: [track1, track2]}, {renameTrack});
 
     await fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
-    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Переименовать'})).toBeTruthy());
     await fireEvent.press(screen.getByRole('button', {name: 'Переименовать'}));
     await waitFor(() => expect(screen.getByText('Переименовать трек')).toBeTruthy());
 
@@ -106,11 +119,11 @@ describe('AlbumScreen', () => {
     await renderScreen({queue: [track1, track2]}, {removeTracks, deleteLibraryTracks});
 
     fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
-    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
-    fireEvent.press(screen.getByRole('button', {name: 'Удалить'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Удалить…'})).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', {name: 'Удалить…'}));
 
-    await waitFor(() => expect(screen.getByText('Удалить из альбома')).toBeTruthy());
-    fireEvent.press(screen.getByText('Удалить из альбома'));
+    await waitFor(() => expect(screen.getByText('Убрать из альбома')).toBeTruthy());
+    fireEvent.press(screen.getByText('Убрать из альбома'));
 
     await waitFor(() => expect(removeTracks).toHaveBeenCalledWith([0]));
     expect(deleteLibraryTracks).not.toHaveBeenCalled();
@@ -176,8 +189,8 @@ describe('AlbumScreen', () => {
     await renderScreen({queue: [track1, track2]}, {deleteLibraryTracks});
 
     fireEvent(screen.getByRole('button', {name: 'Title 1'}), 'longPress');
-    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
-    fireEvent.press(screen.getByRole('button', {name: 'Удалить'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Удалить…'})).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', {name: 'Удалить…'}));
 
     await waitFor(() => expect(screen.getByText('Удалить с устройства')).toBeTruthy());
     fireEvent.press(screen.getByText('Удалить с устройства'));

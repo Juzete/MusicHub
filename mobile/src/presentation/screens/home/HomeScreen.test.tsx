@@ -44,9 +44,9 @@ describe('HomeScreen', () => {
     expect(screen.getByText(/3 тр\./)).toBeTruthy();
   });
 
-  it('показывает статус ошибки', async () => {
+  it('не выводит служебный статус под заголовком', async () => {
     await renderScreen({status: 'Ошибка IMPORT_FAILED: boom'});
 
-    expect(screen.getByText(/Ошибка IMPORT_FAILED/)).toBeTruthy();
+    expect(screen.queryByText(/Ошибка IMPORT_FAILED/)).toBeNull();
   });
 });

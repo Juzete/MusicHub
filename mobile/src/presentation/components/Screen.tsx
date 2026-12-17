@@ -1,31 +1,27 @@
 import React from 'react';
-import {
-  Platform,
-  SafeAreaView,
-  StatusBar,
-  StyleSheet,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import {StatusBar, StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors} from '../../app/theme/tokens';
 
 /**
- * Корневая оболочка экрана. На Android применяется edge-to-edge, поэтому RN `SafeAreaView` не
- * учитывает статус-бар сам — добавляем высоту статус-бара вручную.
+ * Корневая оболочка экрана с учётом выреза и статус-бара. Работает и под edge-to-edge,
+ * и внутри полноэкранного окна: отступы берутся из общего SafeAreaProvider.
  */
-const androidTopInset = Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0;
-
 export function Screen({
   children,
   style,
+  edges = 'top',
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  edges?: 'top' | 'none';
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView style={[styles.root, {paddingTop: androidTopInset}, style]}>
+    <View style={[styles.root, edges === 'top' && {paddingTop: insets.top}, style]}>
+      <StatusBar barStyle="light-content" />
       {children}
-    </SafeAreaView>
+    </View>
   );
 }
 

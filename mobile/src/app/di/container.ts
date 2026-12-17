@@ -1,6 +1,7 @@
 import {open} from '@op-engineering/op-sqlite';
 import {createMMKV} from 'react-native-mmkv';
 import {createImportUseCases} from '../../application/import/import-use-cases';
+import {createNoticeCenter} from '../../application/notices/notice-center';
 import {createPlayerStore} from '../../application/player/player-store';
 import {createPlayerUseCases} from '../../application/player/use-cases';
 import {
@@ -47,8 +48,11 @@ export const importer = createImportUseCases({
   cookiePort,
 });
 
+export const notices = createNoticeCenter();
+
 export const services: AppServices = {
   store: playerStore,
   playback,
   importer,
+  notices,
 };

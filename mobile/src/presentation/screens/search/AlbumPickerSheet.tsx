@@ -1,10 +1,11 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {colors, typography} from '../../../app/theme/tokens';
-import {useAppState} from '../../../app/providers';
+import {colors, radius, spacing, type} from '../../../app/theme/tokens';
+import {useAppSelector} from '../../../app/providers';
 import {Sheet} from '../../components/Sheet';
 import {Hint} from '../../components/Hint';
 import {CoverArt} from '../../components/CoverArt';
+import {Icon} from '../../components/Icon';
 
 /** Выбор альбома назначения: для треков из поиска и для файла/ссылки из «Поделиться». */
 export function AlbumPickerSheet({
@@ -18,10 +19,11 @@ export function AlbumPickerSheet({
   title?: string;
   hint?: string;
 }) {
-  const {albums, albumCounts} = useAppState();
+  const albums = useAppSelector(state => state.albums);
+  const albumCounts = useAppSelector(state => state.albumCounts);
 
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} height="large">
       <Hint>{hint}</Hint>
       {albums.length === 0 ? (
         <Hint>Альбомов пока нет — создайте первый на главной.</Hint>
@@ -32,14 +34,15 @@ export function AlbumPickerSheet({
             accessibilityRole="button"
             accessibilityLabel={album.title}
             onPress={() => onPick(album.id)}
-            style={styles.row}
+            style={({pressed}) => [styles.row, pressed && styles.pressed]}
           >
             <CoverArt
               seed={album.id}
               title={album.title}
-              size={40}
+              size={44}
               color={album.coverColor}
               imageUri={album.coverPath}
+              rounded={radius.md}
             />
             <View style={styles.body}>
               <Text style={styles.title} numberOfLines={1}>
@@ -47,6 +50,7 @@ export function AlbumPickerSheet({
               </Text>
               <Text style={styles.meta}>{albumCounts[album.id] ?? 0} тр.</Text>
             </View>
+            <Icon name="chevronRight" size={18} color={colors.textMuted} />
           </Pressable>
         ))
       )}
@@ -56,14 +60,14 @@ export function AlbumPickerSheet({
 
 const styles = StyleSheet.create({
   row: {
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 12,
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
   },
-  body: {flex: 1},
-  title: {color: colors.textPrimary, fontSize: typography.body},
-  meta: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
+  pressed: {opacity: 0.7},
+  body: {flex: 1, minWidth: 0},
+  title: {...type.body, color: colors.textPrimary},
+  meta: {...type.caption, color: colors.textMuted, marginTop: 1},
 });

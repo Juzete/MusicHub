@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {StyleSheet, Text, TextInput, View} from 'react-native';
-import {colors, typography} from '../../../app/theme/tokens';
+import {colors, radius, spacing, type} from '../../../app/theme/tokens';
 import {Sheet} from '../../components/Sheet';
 import {WideButton} from '../../components/WideButton';
 
@@ -24,7 +24,7 @@ export function CreateAlbumSheet({
   };
 
   return (
-    <Sheet title="Новый альбом" onClose={onClose}>
+    <Sheet title="Новый альбом" onClose={onClose} height="large">
       <Text style={styles.label}>Название</Text>
       <TextInput
         value={title}
@@ -33,6 +33,7 @@ export function CreateAlbumSheet({
         placeholderTextColor={colors.textPlaceholder}
         style={styles.input}
         autoFocus
+        accessibilityLabel="Название альбома"
       />
       <Text style={styles.label}>Настроение (необязательно)</Text>
       <TextInput
@@ -41,6 +42,7 @@ export function CreateAlbumSheet({
         placeholder="бодро / грустно / фокус"
         placeholderTextColor={colors.textPlaceholder}
         style={styles.input}
+        accessibilityLabel="Настроение"
       />
       <View style={styles.buttonRow}>
         <WideButton
@@ -56,18 +58,18 @@ export function CreateAlbumSheet({
 
 const styles = StyleSheet.create({
   label: {
-    color: colors.textSecondary,
-    fontSize: typography.tiny,
+    ...type.micro,
+    color: colors.textMuted,
     textTransform: 'uppercase',
-    marginTop: 14,
+    letterSpacing: 1,
   },
   input: {
+    ...type.body,
+    minHeight: 48,
     backgroundColor: colors.surfaceRaised,
     color: colors.textPrimary,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.lg,
   },
-  buttonRow: {flexDirection: 'row', marginTop: 10},
+  buttonRow: {flexDirection: 'row', marginTop: spacing.xs},
 });

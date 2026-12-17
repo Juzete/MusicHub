@@ -61,7 +61,7 @@ describe('SearchScreen', () => {
   it('по запросу находит альбом', async () => {
     await renderScreen({tracks: [track], albums: [album], albumCounts: {'album-1': 1}});
 
-    fireEvent.changeText(screen.getByPlaceholderText(/Поиск/), 'Драйв');
+    fireEvent.changeText(screen.getByLabelText('Поиск'), 'Драйв');
 
     await waitFor(() => expect(screen.getByText('Драйв')).toBeTruthy());
     expect(screen.getByText(/1 тр\./)).toBeTruthy();
@@ -70,7 +70,7 @@ describe('SearchScreen', () => {
   it('без совпадений показывает сообщение', async () => {
     await renderScreen({tracks: [track]});
 
-    fireEvent.changeText(screen.getByPlaceholderText(/Поиск/), 'zzz');
+    fireEvent.changeText(screen.getByLabelText('Поиск'), 'zzz');
 
     await waitFor(() => expect(screen.getByText(/Ничего не нашлось/)).toBeTruthy());
   });
@@ -83,7 +83,7 @@ describe('SearchScreen', () => {
     expect(onPlayTrack).toHaveBeenCalledWith('/a.m4a');
   });
 
-  it('long-press выделяет трек и «В альбом» открывает пикер', async () => {
+  it('long-press открывает шторку, «Выбрать ещё» включает выбор, «В альбом» открывает пикер', async () => {
     const add = jest.fn(async () => {});
     await renderScreen(
       {tracks: [track], albums: [album], albumCounts: {'album-1': 1}},
@@ -91,7 +91,9 @@ describe('SearchScreen', () => {
     );
 
     fireEvent(screen.getByRole('button', {name: 'Title'}), 'longPress');
-    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Выбрать ещё'})).toBeTruthy());
+    await fireEvent.press(screen.getByRole('button', {name: 'Выбрать ещё'}));
+    await waitFor(() => expect(screen.getByText('Выбрано: 1')).toBeTruthy());
 
     fireEvent.press(screen.getByRole('button', {name: 'В альбом'}));
     await waitFor(() => expect(screen.getByText(/Выберите альбом/)).toBeTruthy());
@@ -105,7 +107,7 @@ describe('SearchScreen', () => {
     await renderScreen({tracks: [track]}, {renameTrack});
 
     await fireEvent(screen.getByRole('button', {name: 'Title'}), 'longPress');
-    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Переименовать'})).toBeTruthy());
     await fireEvent.press(screen.getByRole('button', {name: 'Переименовать'}));
     await waitFor(() => expect(screen.getByText('Переименовать трек')).toBeTruthy());
 
@@ -115,15 +117,15 @@ describe('SearchScreen', () => {
     await waitFor(() => expect(renameTrack).toHaveBeenCalledWith('/a.m4a', 'Новое'));
   });
 
-  it('long-press и «Удалить» подтверждают удаление с устройства', async () => {
+  it('long-press и «Удалить…» подтверждают удаление с устройства', async () => {
     const remove = jest.fn(async () => {});
     await renderScreen({tracks: [track]}, {deleteLibraryTracks: remove});
 
     fireEvent(screen.getByRole('button', {name: 'Title'}), 'longPress');
-    await waitFor(() => expect(screen.getByText(/Выбрано: 1/)).toBeTruthy());
-    fireEvent.press(screen.getByRole('button', {name: 'Удалить'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Удалить…'})).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', {name: 'Удалить…'}));
 
-    await waitFor(() => expect(screen.getByText(/полностью с устройства/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Удалить с устройства')).toBeTruthy());
     fireEvent.press(screen.getByRole('button', {name: 'Удалить с устройства'}));
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith(['/a.m4a']));

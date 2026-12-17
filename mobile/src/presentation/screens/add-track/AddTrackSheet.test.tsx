@@ -56,10 +56,8 @@ describe('AddTrackSheet', () => {
     expect(screen.getByText('Title')).toBeTruthy();
   });
 
-  it('во время импорта показывает прогресс и «Отмена»', async () => {
+  it('во время импорта не показывает строку прогресса внутри формы', async () => {
     const {store, services} = createTestServices();
-    const cancel = jest.fn(async () => {});
-    services.importer = {...services.importer, cancelImport: cancel};
     store.set({busy: true, importProgress: 0.4, importPhase: 'download'});
 
     await renderWithServices(
@@ -67,9 +65,8 @@ describe('AddTrackSheet', () => {
       services,
     );
 
-    expect(screen.getByText(/Скачиваю видео… · 40%/)).toBeTruthy();
-    fireEvent.press(screen.getByText('Отмена'));
-    expect(cancel).toHaveBeenCalled();
+    expect(screen.queryByText(/Скачиваю видео/)).toBeNull();
+    expect(screen.getByRole('button', {name: 'Добавить'})).toBeDisabled();
   });
 
   it('передаёт необязательное название вместе со ссылкой', async () => {

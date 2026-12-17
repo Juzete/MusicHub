@@ -1,6 +1,6 @@
 import React, {useEffect} from 'react';
-import {AppState, BackHandler, PermissionsAndroid, Platform} from 'react-native';
-import {useAppServices, useAppState} from './providers';
+import {AppState, BackHandler, PermissionsAndroid, Platform, StyleSheet, View} from 'react-native';
+import {useAppServices, useAppSelector} from './providers';
 import {useNavigation} from '../presentation/navigation/useNavigation';
 import type {AppRoute} from '../presentation/navigation/routes';
 import {HomeScreen} from '../presentation/screens/home/HomeScreen';
@@ -12,20 +12,22 @@ import {AddTrackSheet} from '../presentation/screens/add-track/AddTrackSheet';
 import {TrackEditorSheet} from '../presentation/screens/track-editor/TrackEditorSheet';
 import {CookieBrowserSheet} from '../presentation/screens/cookie-browser/CookieBrowserSheet';
 import {AlbumPickerSheet} from '../presentation/screens/search/AlbumPickerSheet';
+import {NoticeHost} from '../presentation/components/NoticeHost';
+import {NoticeBridge} from './NoticeBridge';
 
 const isBaseScreen = (route: AppRoute) =>
-  route.name === 'home' ||
-  route.name === 'album' ||
-  route.name === 'search' ||
-  route.name === 'player';
+  route.name === 'home' || route.name === 'album' || route.name === 'search';
 
-/** Навигатор: связывает маршруты с экранами; базовый экран + модальные маршруты поверх него. */
+/**
+ * Оболочка приложения. Базовые поверхности (главная, альбом, поиск) лежат в стеке, всё
+ * остальное — окна поверх них. Окна не являются нативными Modal: уведомления, затемнение и
+ * аппаратная кнопка «назад» остаются в одном дереве.
+ */
 export function RootNavigator() {
   const {stack, navigate, goBack} = useNavigation();
   const {playback, importer} = useAppServices();
-  const {pendingShareImport} = useAppState();
+  const pendingShareImport = useAppSelector(state => state.pendingShareImport);
 
-  // Application bootstrap: restore the library/albums, subscribe to player events, consume a share.
   useEffect(() => {
     let active = true;
     const bootstrap = async () => {
@@ -49,7 +51,6 @@ export function RootNavigator() {
     };
   }, [playback, importer]);
 
-  // A share that arrives while the app is open does not change AppState.
   useEffect(() => {
     const appState = AppState.addEventListener('change', next => {
       if (next === 'active') {
@@ -63,7 +64,6 @@ export function RootNavigator() {
     };
   }, [importer]);
 
-  // Hardware back pops the typed stack (album → home, sheet → album); only the root exits the app.
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (stack.length > 1) {
@@ -91,7 +91,6 @@ export function RootNavigator() {
   };
 
   const playTrackFromSearch = async (path: string) => {
-    // Playing from the library never changes what the user is browsing: no navigation here.
     await playback.playTrack(path);
   };
 
@@ -112,7 +111,7 @@ export function RootNavigator() {
   };
 
   return (
-    <>
+    <View style={styles.shell}>
       {base.name === 'home' && (
         <HomeScreen
           onOpenAlbum={openAlbum}
@@ -130,7 +129,6 @@ export function RootNavigator() {
           onOpenPlayer={() => navigate({name: 'player'})}
         />
       )}
-      {base.name === 'player' && <PlayerScreen onClose={goBack} />}
       {base.name === 'album' && (
         <AlbumScreen
           albumId={base.albumId}
@@ -146,6 +144,9 @@ export function RootNavigator() {
 
       {overlays.map((route, index) => {
         const key = `${route.name}-${index}`;
+        if (route.name === 'player') {
+          return <PlayerScreen key={key} onClose={goBack} />;
+        }
         if (route.name === 'create-album') {
           return <CreateAlbumSheet key={key} onClose={goBack} onCreate={createAlbum} />;
         }
@@ -179,6 +180,20 @@ export function RootNavigator() {
           onPick={albumId => importer.completeShareImport(albumId)}
         />
       ) : null}
-    </>
+
+      <NoticeBridge />
+      <NoticeHost
+        onAction={(action, dismiss) => {
+          if (action.kind === 'cancel-import') {
+            importer.cancelImport();
+            dismiss();
+          }
+        }}
+      />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  shell: {flex: 1, backgroundColor: '#0B0C0E'},
+});

@@ -16,7 +16,7 @@ export function CookieBrowserSheet({onClose}: {onClose: () => void}) {
   };
 
   return (
-    <Sheet title="tiktok.com" onClose={done} onRequestClose={onClose} scroll={false}>
+    <Sheet title="tiktok.com" onClose={done} onRequestClose={onClose} scroll={false} height="full">
       <WebView
         source={{uri: TIKTOK_URL}}
         userAgent="Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"

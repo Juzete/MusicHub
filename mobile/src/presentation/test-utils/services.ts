@@ -1,4 +1,5 @@
 import type {ImportUseCases} from '../../application/import/import-use-cases';
+import {createNoticeCenter} from '../../application/notices/notice-center';
 import {createPlayerStore, type PlayerStore} from '../../application/player/player-store';
 import type {PlaybackUseCases} from '../../application/player/use-cases';
 import type {AppServices} from '../../app/providers';
@@ -55,5 +56,5 @@ const importer: ImportUseCases = {
 
 export function createTestServices(): {store: PlayerStore; services: AppServices} {
   const store = createPlayerStore();
-  return {store, services: {store, playback, importer}};
+  return {store, services: {store, playback, importer, notices: createNoticeCenter()}};
 }

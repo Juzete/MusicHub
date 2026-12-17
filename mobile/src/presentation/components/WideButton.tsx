@@ -1,7 +1,11 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';
-import {colors, typography} from '../../app/theme/tokens';
+import {colors, radius, sizes, spacing, type} from '../../app/theme/tokens';
 
+/**
+ * Основная кнопка действия. Высота фиксирована, подпись не меняет геометрию соседей.
+ * Ширину задаёт контейнер: в колонке — растяжение, в строке — `flex: 1` на обёртке.
+ */
 export function WideButton({
   label,
   onPress,
@@ -10,7 +14,7 @@ export function WideButton({
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'default' | 'primary' | 'danger';
+  variant?: 'default' | 'primary' | 'danger' | 'ghost';
   disabled?: boolean;
 }) {
   return (
@@ -20,28 +24,46 @@ export function WideButton({
       accessibilityState={{disabled}}
       disabled={disabled}
       onPress={onPress}
-      style={[
+      style={({pressed}) => [
         styles.button,
         variant === 'primary' && styles.primary,
         variant === 'danger' && styles.danger,
+        variant === 'ghost' && styles.ghost,
         disabled && styles.disabled,
+        pressed && styles.pressed,
       ]}
     >
-      <Text style={styles.text}>{label}</Text>
+      <Text
+        style={[
+          styles.text,
+          variant === 'primary' && styles.primaryText,
+          variant === 'danger' && styles.dangerText,
+          variant === 'ghost' && styles.ghostText,
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    flex: 1,
+    minHeight: sizes.touch,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radius.md,
     backgroundColor: colors.control,
-    borderRadius: 12,
-    paddingVertical: 12,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  primary: {backgroundColor: colors.primary},
-  danger: {backgroundColor: colors.danger, marginTop: 24},
-  disabled: {opacity: 0.5},
-  text: {color: colors.textPrimary, fontSize: typography.label},
+  primary: {backgroundColor: colors.accent},
+  danger: {backgroundColor: colors.dangerSurface},
+  ghost: {backgroundColor: 'transparent'},
+  disabled: {opacity: 0.45},
+  pressed: {opacity: 0.78, transform: [{scale: 0.985}]},
+  text: {...type.labelStrong, color: colors.textPrimary},
+  primaryText: {color: colors.onAccent},
+  dangerText: {color: colors.danger},
+  ghostText: {color: colors.textSecondary},
 });

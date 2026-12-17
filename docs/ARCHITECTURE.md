@@ -131,7 +131,7 @@ mobile/src/
       add-track/            # добавление: ссылка / файл / cookies
       track-editor/         # вкладки: waveform-трим с preview / 4-полосный EQ с графиком
       cookie-browser/       # встроенный браузер для сбора cookies
-    components/             # Stepper, Chip, Row, StatusText — переиспользуемые
+    components/             # Sheet, IconButton, NoticeHost, CoverArt, поля и другие примитивы
     navigation/
       routes.ts             # типизированные маршруты и параметры
 ```
@@ -356,11 +356,12 @@ React Navigation вводится, когда появятся полноэкр�
 
 ## 10. Дизайн-токены
 
-Цвета, которые сейчас захардкожены в `App.tsx` (`#0B0B0C`, `#2E7D5B`, `#8FE3BC`, `#232329`, …),
-превращаются в роли в `app/theme/tokens.ts`: `background`, `surface`, `surfaceElevated`, `primary`,
-`accent`, `textPrimary`, `textSecondary`, `textMuted`, `danger`, плюс `spacing`, `radius`,
-`typeScale`. Значения задаём свои — роли, а не копирование чужих констант. Точные
-значения фиксируются в `docs/design/tokens.md`, когда появится визуальный слой.
+Цвета и размеры — роли в `app/theme/tokens.ts`: поверхности, текст, действия, обратная связь,
+`spacing`, `radius`, `sizes`, `type`, `motion`. Значения задаём свои — роли, а не копирование чужих
+констант. Точные значения и правила стабильной геометрии — в
+[design/tokens.md](design/tokens.md), движение — в [design/motion.md](design/motion.md), решения —
+в [ADR-0023](decisions/0023-visual-language-and-stable-geometry.md) и
+[ADR-0024](decisions/0024-windows-and-notices.md).
 
 ---
 

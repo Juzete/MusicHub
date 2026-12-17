@@ -1,16 +1,18 @@
 import React, {useMemo, useState} from 'react';
 import {Pressable, SectionList, StyleSheet, Text, TextInput, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {rankSearch, recentTracks, type SearchFilter} from '../../../domain/album/search';
 import type {Album, Track} from '../../../domain/album/types';
-import {colors, typography} from '../../../app/theme/tokens';
-import {useAppServices, useAppState} from '../../../app/providers';
+import {colors, radius, sizes, spacing, type} from '../../../app/theme/tokens';
+import {useAppSelector, useAppServices} from '../../../app/providers';
 import {Screen} from '../../components/Screen';
 import {Chip} from '../../components/Chip';
 import {CoverArt} from '../../components/CoverArt';
-import {StatusText} from '../../components/StatusText';
+import {Icon} from '../../components/Icon';
+import {IconButton} from '../../components/IconButton';
 import {ConfirmDeleteSheet} from '../../components/ConfirmDeleteSheet';
 import {PlayerBar} from '../player/PlayerBar';
-import {RenameTrackSheet} from '../rename-track/RenameTrackSheet';
+import {TrackActionsSheet} from '../album/TrackActionsSheet';
 import {AlbumPickerSheet} from './AlbumPickerSheet';
 
 type ResultItem = {type: 'album'; album: Album} | {type: 'track'; track: Track};
@@ -23,8 +25,8 @@ const FILTERS: {key: SearchFilter; label: string}[] = [
 ];
 
 /**
- * Поиск по библиотеке и альбомам (SCOPE S5). Тап по треку играет его, long-press — выбор одного
- * или нескольких треков; выбранные можно удалить или добавить в альбом через пикер.
+ * Поиск по библиотеке и альбомам. Долгое нажатие открывает шторку трека, а не меняет
+ * раскладку: строка фильтров и нижняя панель имеют постоянную высоту.
  */
 export function SearchScreen({
   onBack,
@@ -37,17 +39,19 @@ export function SearchScreen({
   onPlayTrack: (path: string) => void;
   onOpenPlayer: () => void;
 }) {
-  const {tracks, albums, albumCounts, player, playingTracks, status} = useAppState();
   const {playback} = useAppServices();
+  const tracks = useAppSelector(state => state.tracks);
+  const albums = useAppSelector(state => state.albums);
+  const albumCounts = useAppSelector(state => state.albumCounts);
+  const currentPath = useAppSelector(state => state.playingTracks[state.player?.index ?? 0]?.path);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SearchFilter>('all');
   const [selected, setSelected] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [renameTarget, setRenameTarget] = useState<{path: string; title: string} | null>(null);
+  const [actionTrack, setActionTrack] = useState<Track | null>(null);
 
   const selectionMode = selected.length > 0;
-  const currentPath = player ? playingTracks[player.index]?.path : undefined;
 
   const sections = useMemo<ResultSection[]>(() => {
     const normalized = query.trim();
@@ -96,106 +100,47 @@ export function SearchScreen({
     await playback.deleteLibraryTracks(paths);
   };
 
-  const startRename = () => {
-    const track = tracks.find(item => item.path === selected[0]);
-    if (!track) {
-      return;
-    }
-    setRenameTarget({path: track.path, title: track.title});
-    setSelected([]);
-  };
-
-  const renameTrack = async (title: string) => {
-    if (!renameTarget) {
-      return;
-    }
-    const path = renameTarget.path;
-    setRenameTarget(null);
-    await playback.renameTrack(path, title);
-  };
-
   return (
     <Screen>
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Назад"
-          onPress={onBack}
-          style={styles.backButton}
-        >
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Поиск по названию или альбому"
-          placeholderTextColor={colors.textPlaceholder}
-          style={styles.input}
-          autoFocus
-          autoCorrect={false}
-        />
-      </View>
-
-      <View style={styles.filters}>
-        {FILTERS.map(item => (
-          <Chip
-            key={item.key}
-            label={item.label}
-            active={filter === item.key}
-            onPress={() => setFilter(item.key)}
+        <IconButton icon="chevronLeft" label="Назад" tone="plain" onPress={onBack} />
+        <View style={styles.searchField}>
+          <Icon name="search" size={18} color={colors.textMuted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Треки, альбомы"
+            placeholderTextColor={colors.textPlaceholder}
+            style={styles.input}
+            autoFocus
+            autoCorrect={false}
+            accessibilityLabel="Поиск"
           />
-        ))}
-      </View>
-
-      <View style={styles.statusWrap}>
-        <StatusText status={status} />
-      </View>
-
-      {selectionMode ? (
-        <View style={styles.selectionBar}>
-          <Text style={styles.selectionTitle}>Выбрано: {selected.length}</Text>
-          <View style={styles.selectionActions}>
-            {selected.length === 1 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Переименовать"
-                onPress={startRename}
-                style={styles.selectionButton}
-              >
-                <Text style={styles.selectionLabel}>Переименовать</Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="В альбом"
-              onPress={() => setPickerOpen(true)}
-              style={styles.selectionButton}
-            >
-              <Text style={styles.selectionLabel}>В альбом</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Удалить"
-              onPress={() => setConfirmOpen(true)}
-              style={[styles.selectionButton, styles.dangerButton]}
-            >
-              <Text style={styles.selectionLabel}>Удалить</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Отмена"
-              onPress={() => setSelected([])}
-              style={styles.selectionButton}
-            >
-              <Text style={styles.selectionLabel}>Отмена</Text>
-            </Pressable>
-          </View>
         </View>
-      ) : null}
+      </View>
+
+      <View style={styles.slot}>
+        {selectionMode ? (
+          <Text style={styles.selectionTitle}>Выбрано: {selected.length}</Text>
+        ) : (
+          <View style={styles.filters}>
+            {FILTERS.map(item => (
+              <Chip
+                key={item.key}
+                label={item.label}
+                active={filter === item.key}
+                onPress={() => setFilter(item.key)}
+              />
+            ))}
+          </View>
+        )}
+      </View>
 
       <SectionList<ResultItem, ResultSection>
         sections={sections}
         extraData={selected}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
         keyExtractor={(item, index) =>
           item.type === 'album'
             ? `album-${item.album.id}-${index}`
@@ -218,7 +163,7 @@ export function SearchScreen({
               accessibilityRole="button"
               accessibilityLabel={item.album.title}
               onPress={() => onOpenAlbum(item.album.id)}
-              style={styles.row}
+              style={({pressed}) => [styles.row, pressed && styles.pressed]}
             >
               <CoverArt
                 seed={item.album.id}
@@ -226,6 +171,7 @@ export function SearchScreen({
                 size={44}
                 color={item.album.coverColor}
                 imageUri={item.album.coverPath}
+                rounded={radius.md}
               />
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
@@ -233,29 +179,28 @@ export function SearchScreen({
                 </Text>
                 <Text style={styles.rowMeta}>{albumCounts[item.album.id] ?? 0} тр.</Text>
               </View>
+              <Icon name="chevronRight" size={18} color={colors.textMuted} />
             </Pressable>
           ) : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={item.track.title}
+              accessibilityState={{selected: selected.includes(item.track.path)}}
               onPress={() => handlePress(item.track.path)}
-              onLongPress={() => toggle(item.track.path)}
+              onLongPress={() => setActionTrack(item.track)}
               delayLongPress={400}
-              style={[styles.row, selected.includes(item.track.path) && styles.rowSelected]}
+              style={({pressed}) => [
+                styles.row,
+                selected.includes(item.track.path) && styles.rowSelected,
+                pressed && styles.pressed,
+              ]}
             >
-              <View
-                style={[
-                  styles.trackIcon,
-                  selected.includes(item.track.path) && styles.trackIconSelected,
-                ]}
-              >
-                <Text style={styles.trackIconText}>
-                  {selected.includes(item.track.path)
-                    ? '✓'
-                    : currentPath === item.track.path
-                    ? '▶'
-                    : '♪'}
-                </Text>
+              <View style={styles.trackIcon}>
+                <Icon
+                  name={selected.includes(item.track.path) ? 'check' : 'music'}
+                  size={18}
+                  color={selected.includes(item.track.path) ? colors.accent : colors.textMuted}
+                />
               </View>
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
@@ -265,12 +210,39 @@ export function SearchScreen({
                   {item.track.source === 'video' ? 'из видео' : 'мой файл'}
                 </Text>
               </View>
+              {currentPath === item.track.path ? (
+                <Icon name="play" size={16} color={colors.accent} />
+              ) : null}
             </Pressable>
           )
         }
       />
 
-      <PlayerBar onOpen={onOpenPlayer} />
+      {selectionMode ? (
+        <SearchSelectionBar
+          onToAlbum={() => setPickerOpen(true)}
+          onDelete={() => setConfirmOpen(true)}
+          onCancel={() => setSelected([])}
+        />
+      ) : (
+        <PlayerBar onOpen={onOpenPlayer} />
+      )}
+
+      {actionTrack ? (
+        <TrackActionsSheet
+          track={actionTrack}
+          onClose={() => setActionTrack(null)}
+          onRename={title => playback.renameTrack(actionTrack.path, title)}
+          onSelectMore={() => {
+            setActionTrack(null);
+            setSelected([actionTrack.path]);
+          }}
+          onDeleteFromDevice={async () => {
+            setActionTrack(null);
+            await playback.deleteLibraryTracks([actionTrack.path]);
+          }}
+        />
+      ) : null}
 
       {pickerOpen ? (
         <AlbumPickerSheet onClose={() => setPickerOpen(false)} onPick={addToAlbum} />
@@ -284,90 +256,139 @@ export function SearchScreen({
           onClose={() => setConfirmOpen(false)}
         />
       ) : null}
-
-      {renameTarget ? (
-        <RenameTrackSheet
-          title={renameTarget.title}
-          onClose={() => setRenameTarget(null)}
-          onRename={renameTrack}
-        />
-      ) : null}
     </Screen>
+  );
+}
+
+function SearchSelectionBar({
+  onToAlbum,
+  onDelete,
+  onCancel,
+}: {
+  onToAlbum: () => void;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.selectionBar, {paddingBottom: Math.max(insets.bottom, spacing.sm)}]}>
+      <SelectionAction label="В альбом" onPress={onToAlbum} />
+      <SelectionAction label="Удалить" onPress={onDelete} tone="danger" />
+      <SelectionAction label="Отмена" onPress={onCancel} />
+    </View>
+  );
+}
+
+function SelectionAction({
+  label,
+  onPress,
+  tone = 'default',
+}: {
+  label: string;
+  onPress: () => void;
+  tone?: 'default' | 'danger';
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({pressed}) => [
+        styles.selectionButton,
+        tone === 'danger' && styles.selectionDanger,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text
+        style={[styles.selectionLabel, tone === 'danger' && styles.dangerText]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   header: {
+    height: sizes.header,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 8,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
   },
-  backButton: {width: 40, height: 40, alignItems: 'center', justifyContent: 'center'},
-  back: {color: colors.textPrimary, fontSize: 30, lineHeight: 34},
-  input: {
+  searchField: {
     flex: 1,
-    backgroundColor: colors.surfaceRaised,
-    color: colors.textPrimary,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  filters: {flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12},
-  statusWrap: {paddingHorizontal: 16},
-  selectionBar: {
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-  },
-  selectionTitle: {color: colors.textPrimary, fontSize: typography.label, fontWeight: '600'},
-  selectionActions: {
+    height: 44,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    gap: 6,
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised,
   },
-  selectionButton: {
-    backgroundColor: colors.control,
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
+  input: {
+    ...type.body,
+    flex: 1,
+    color: colors.textPrimary,
+    paddingVertical: 0,
   },
-  dangerButton: {backgroundColor: colors.danger},
-  selectionLabel: {color: colors.textPrimary, fontSize: typography.caption},
-  list: {paddingHorizontal: 12, paddingBottom: 12},
-  emptyList: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32},
+  slot: {height: 52, justifyContent: 'center', paddingHorizontal: spacing.xl},
+  filters: {flexDirection: 'row', gap: spacing.sm},
+  selectionTitle: {...type.labelStrong, color: colors.textPrimary},
+  list: {paddingHorizontal: spacing.md, paddingBottom: spacing.lg},
+  emptyList: {flexGrow: 1, justifyContent: 'center', paddingHorizontal: spacing.xxxl},
   sectionTitle: {
-    color: colors.textSecondary,
-    fontSize: typography.tiny,
+    ...type.micro,
+    color: colors.textMuted,
+    letterSpacing: 1,
     textTransform: 'uppercase',
-    paddingHorizontal: 8,
-    paddingTop: 14,
-    paddingBottom: 6,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
   },
   row: {
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    borderRadius: 12,
+    gap: spacing.md,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.md,
   },
   rowSelected: {backgroundColor: colors.surfaceRaised},
-  rowBody: {flex: 1},
-  rowTitle: {color: colors.textPrimary, fontSize: typography.body},
-  rowMeta: {color: colors.textSecondary, fontSize: typography.tiny, marginTop: 2},
+  rowBody: {flex: 1, minWidth: 0},
+  rowTitle: {...type.body, color: colors.textPrimary},
+  rowMeta: {...type.caption, color: colors.textMuted, marginTop: 1},
   trackIcon: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: radius.md,
     backgroundColor: colors.control,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  trackIconSelected: {backgroundColor: colors.primary},
-  trackIconText: {color: colors.accent, fontSize: 20},
-  muted: {color: colors.textSecondary, fontSize: typography.label, textAlign: 'center'},
+  muted: {...type.label, color: colors.textSecondary, textAlign: 'center'},
+  pressed: {opacity: 0.72},
+  selectionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  selectionButton: {
+    flex: 1,
+    height: 40,
+    borderRadius: radius.md,
+    backgroundColor: colors.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  selectionDanger: {backgroundColor: colors.dangerSurface},
+  selectionLabel: {...type.labelStrong, color: colors.textPrimary},
+  dangerText: {color: colors.danger},
 });
