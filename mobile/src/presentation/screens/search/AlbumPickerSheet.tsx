@@ -6,19 +6,23 @@ import {Sheet} from '../../components/Sheet';
 import {Hint} from '../../components/Hint';
 import {CoverArt} from '../../components/CoverArt';
 
-/** Выбор альбома, в который добавить выделенные в поиске треки. */
+/** Выбор альбома назначения: для треков из поиска и для файла/ссылки из «Поделиться». */
 export function AlbumPickerSheet({
   onClose,
   onPick,
+  title = 'В альбом',
+  hint = 'Выберите альбом, в который хотите добавить треки.',
 }: {
   onClose: () => void;
   onPick: (albumId: string) => void;
+  title?: string;
+  hint?: string;
 }) {
   const {albums, albumCounts} = useAppState();
 
   return (
-    <Sheet title="В альбом" onClose={onClose}>
-      <Hint>Выберите альбом, в который хотите добавить треки.</Hint>
+    <Sheet title={title} onClose={onClose}>
+      <Hint>{hint}</Hint>
       {albums.length === 0 ? (
         <Hint>Альбомов пока нет — создайте первый на главной.</Hint>
       ) : (

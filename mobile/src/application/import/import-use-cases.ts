@@ -1,11 +1,11 @@
-import {newTrack} from '../../domain/album/types';
+import {newTrack, type Track} from '../../domain/album/types';
 import {sameSourceUrl, tiktokTitleFallback} from '../../domain/import/source-identity';
 import {classifyShare, isTiktokUrl, TIKTOK_URL} from '../../domain/import/source-routing';
 import type {CookiePort} from '../../ports/cookie-port';
 import {toAppError} from '../../ports/errors';
 import type {ImportPort} from '../../ports/import-port';
 import type {SharePort} from '../../ports/share-port';
-import {EMPTY_COOKIES, type PlayerStore} from '../player/player-store';
+import {EMPTY_COOKIES, type PendingShareImport, type PlayerStore} from '../player/player-store';
 import type {PlaybackUseCases} from '../player/use-cases';
 
 export type ImportUseCases = ReturnType<typeof createImportUseCases>;
@@ -30,7 +30,10 @@ export function createImportUseCases({
   const {getState, set} = store;
   const {addTrack} = playback;
 
-  const extractAndAdd = async (fileName: string, title: string) => {
+  const addImportedTrack = (track: Track, targetAlbumId?: string) =>
+    targetAlbumId ? addTrack(track, targetAlbumId) : addTrack(track);
+
+  const extractAndAdd = async (fileName: string, title: string, targetAlbumId?: string) => {
     if (!importPort.audioAvailable) {
       set({status: 'Модуль импорта не подключён'});
       return;
@@ -43,13 +46,16 @@ export function createImportUseCases({
     });
     try {
       const extracted = await importPort.extractAudio(fileName);
-      const result = await addTrack({
-        ...newTrack(extracted.outputPath, title, extracted.outputDurationMs),
-        coverPath: extracted.coverPath,
-        coverColor: extracted.coverColor,
-        source: extracted.source,
-        createdAtMs: Date.now(),
-      });
+      const result = await addImportedTrack(
+        {
+          ...newTrack(extracted.outputPath, title, extracted.outputDurationMs),
+          coverPath: extracted.coverPath,
+          coverColor: extracted.coverColor,
+          source: extracted.source,
+          createdAtMs: Date.now(),
+        },
+        targetAlbumId,
+      );
       set({status: result === 'duplicate' ? `Уже есть: ${title}` : `Добавлено: ${title}`});
     } catch (error) {
       const e = toAppError(error);
@@ -59,7 +65,7 @@ export function createImportUseCases({
     }
   };
 
-  const resolveLink = async (url: string, requestedTitle?: string) => {
+  const resolveLink = async (url: string, requestedTitle?: string, targetAlbumId?: string) => {
     if (!importPort.audioAvailable) {
       return;
     }
@@ -87,14 +93,17 @@ export function createImportUseCases({
         const downloaded = await importPort.download(capturedUrl, `captured-${Date.now()}.mp4`);
         set({status: 'Извлекаю звук…'});
         const extracted = await importPort.extractAudio(downloaded.fileName);
-        const result = await addTrack({
-          ...newTrack(extracted.outputPath, tiktokTitle, extracted.outputDurationMs),
-          coverPath: extracted.coverPath,
-          coverColor: extracted.coverColor,
-          source: 'video',
-          sourceUrl: source,
-          createdAtMs: Date.now(),
-        });
+        const result = await addImportedTrack(
+          {
+            ...newTrack(extracted.outputPath, tiktokTitle, extracted.outputDurationMs),
+            coverPath: extracted.coverPath,
+            coverColor: extracted.coverColor,
+            source: 'video',
+            sourceUrl: source,
+            createdAtMs: Date.now(),
+          },
+          targetAlbumId,
+        );
         set({
           status:
             result === 'duplicate'
@@ -111,12 +120,15 @@ export function createImportUseCases({
       set({status: 'Разбираю ссылку…'});
       const resolved = await importPort.resolveLink(source);
       const resolvedTitle = title || resolved.title;
-      const result = await addTrack({
-        ...newTrack(resolved.path, resolvedTitle, resolved.durationMs),
-        source: 'video',
-        sourceUrl: source,
-        createdAtMs: Date.now(),
-      });
+      const result = await addImportedTrack(
+        {
+          ...newTrack(resolved.path, resolvedTitle, resolved.durationMs),
+          source: 'video',
+          sourceUrl: source,
+          createdAtMs: Date.now(),
+        },
+        targetAlbumId,
+      );
       set({
         status:
           result === 'duplicate'
@@ -150,6 +162,11 @@ export function createImportUseCases({
       set({importProgress: event.progress, importPhase: event.phase});
     });
 
+  /** Если альбомы уже есть, share сначала ждёт выбора; без альбомов импорт создаёт дефолтный. */
+  const deferShareImport = (pending: PendingShareImport) => {
+    set({pendingShareImport: pending, status: 'Выберите альбом для трека'});
+  };
+
   const consumeShare = async () => {
     if (!sharePort.available) {
       return;
@@ -160,7 +177,12 @@ export function createImportUseCases({
         return;
       }
       const route = classifyShare(payload);
+      const hasAlbums = getState().albums.length > 0;
       if (route === 'link' && payload.kind === 'link') {
+        if (hasAlbums) {
+          deferShareImport({kind: 'link', value: payload.value});
+          return;
+        }
         await resolveLink(payload.value);
         return;
       }
@@ -172,12 +194,38 @@ export function createImportUseCases({
         return;
       }
       if (route === 'file' && payload.kind === 'file') {
+        if (hasAlbums) {
+          deferShareImport({
+            kind: 'file',
+            fileName: payload.fileName,
+            title: payload.title,
+          });
+          return;
+        }
         await extractAndAdd(payload.fileName, payload.title);
       }
     } catch (error) {
       const e = toAppError(error);
       set({status: `Поделиться не удалось ${e.code}: ${e.message}`});
     }
+  };
+
+  /** Импортирует отложенный share в выбранный пользователем альбом. */
+  const completeShareImport = async (albumId: string) => {
+    const pending = getState().pendingShareImport;
+    if (!pending) {
+      return;
+    }
+    set({pendingShareImport: null});
+    if (pending.kind === 'file') {
+      await extractAndAdd(pending.fileName, pending.title, albumId);
+      return;
+    }
+    await resolveLink(pending.value, undefined, albumId);
+  };
+
+  const cancelShareImport = () => {
+    set({pendingShareImport: null, status: 'Импорт отменён'});
   };
 
   const loadCookieStatus = async () => {
@@ -241,6 +289,8 @@ export function createImportUseCases({
     cancelImport,
     attach,
     consumeShare,
+    completeShareImport,
+    cancelShareImport,
     loadCookieStatus,
     readClipboard,
     collectCookies,

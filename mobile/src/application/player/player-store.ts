@@ -19,6 +19,11 @@ export type WaveformState = {
   error: boolean;
 };
 
+/** Общий share ещё не импортирован: сначала пользователь выбирает альбом назначения. */
+export type PendingShareImport =
+  | {kind: 'file'; fileName: string; title: string}
+  | {kind: 'link'; value: string};
+
 export type PlayerStoreState = {
   status: string;
   tracks: Track[];
@@ -44,6 +49,8 @@ export type PlayerStoreState = {
   waveform: WaveformState | null;
   /** Индекс трека, который сейчас слушается в preview-режиме редактора. */
   previewIndex: number | null;
+  /** Payload из «Поделиться», ждущий выбора альбома. */
+  pendingShareImport: PendingShareImport | null;
 };
 
 export type PlayerStore = {
@@ -72,6 +79,7 @@ export function createPlayerStore(): PlayerStore {
     trim: null,
     waveform: null,
     previewIndex: null,
+    pendingShareImport: null,
   };
 
   const listeners = new Set<() => void>();

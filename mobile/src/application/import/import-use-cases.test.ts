@@ -288,6 +288,148 @@ describe('createImportUseCases', () => {
     expect(store.getState().status).toBe('Уже есть: Title');
   });
 
+  it('share-файл с существующими альбомами ждёт выбора альбома', async () => {
+    const {store, importPort, playbook} = setup();
+    store.set({
+      albums: [
+        {id: 'album-1', title: 'Первый'},
+        {id: 'album-2', title: 'Второй'},
+      ],
+    });
+    const sharePort = fakeShare({
+      consume: jest.fn(async () => ({
+        kind: 'file' as const,
+        fileName: 'in.mp4',
+        title: 'Title',
+        bytes: 1,
+      })),
+    });
+    const useCases = createImportUseCases({
+      store,
+      playback: playbook,
+      importPort,
+      sharePort,
+      cookiePort: fakeCookie(),
+    });
+
+    await useCases.consumeShare();
+
+    expect(importPort.extractAudio).not.toHaveBeenCalled();
+    expect(playbook.addTrack).not.toHaveBeenCalled();
+    expect(store.getState().pendingShareImport).toEqual({
+      kind: 'file',
+      fileName: 'in.mp4',
+      title: 'Title',
+    });
+    expect(store.getState().status).toBe('Выберите альбом для трека');
+  });
+
+  it('completeShareImport добавляет отложенный файл в выбранный альбом', async () => {
+    const {store, importPort, playbook} = setup();
+    store.set({
+      albums: [
+        {id: 'album-1', title: 'Первый'},
+        {id: 'album-2', title: 'Второй'},
+      ],
+    });
+    const sharePort = fakeShare({
+      consume: jest.fn(async () => ({
+        kind: 'file' as const,
+        fileName: 'in.mp4',
+        title: 'Title',
+        bytes: 1,
+      })),
+    });
+    const useCases = createImportUseCases({
+      store,
+      playback: playbook,
+      importPort,
+      sharePort,
+      cookiePort: fakeCookie(),
+    });
+
+    await useCases.consumeShare();
+    await useCases.completeShareImport('album-2');
+
+    expect(importPort.extractAudio).toHaveBeenCalledWith('in.mp4');
+    expect(playbook.addTrack).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Title', path: extract.outputPath}),
+      'album-2',
+    );
+    expect(store.getState().pendingShareImport).toBeNull();
+  });
+
+  it('share-ссылка тоже ждёт выбора альбома и импортируется в него', async () => {
+    const {store, importPort, playbook} = setup();
+    store.set({albums: [{id: 'album-2', title: 'Второй'}]});
+    const sharePort = fakeShare({
+      consume: jest.fn(async () => ({kind: 'link' as const, value: 'https://youtube.com/x'})),
+    });
+    const useCases = createImportUseCases({
+      store,
+      playback: playbook,
+      importPort,
+      sharePort,
+      cookiePort: fakeCookie(),
+    });
+
+    await useCases.consumeShare();
+    expect(store.getState().pendingShareImport).toEqual({
+      kind: 'link',
+      value: 'https://youtube.com/x',
+    });
+    expect(importPort.resolveLink).not.toHaveBeenCalled();
+
+    await useCases.completeShareImport('album-2');
+
+    expect(importPort.resolveLink).toHaveBeenCalledWith('https://youtube.com/x');
+    expect(playbook.addTrack).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'B'}),
+      'album-2',
+    );
+  });
+
+  it('cancelShareImport сбрасывает ожидание и сообщает об отмене', async () => {
+    const {store} = setup();
+    store.set({pendingShareImport: {kind: 'file', fileName: 'in.mp4', title: 'Title'}});
+    const useCases = createImportUseCases({
+      store,
+      playback: {addTrack: jest.fn()} as unknown as PlaybackUseCases,
+      importPort: fakeImport(),
+      sharePort: fakeShare(),
+      cookiePort: fakeCookie(),
+    });
+
+    useCases.cancelShareImport();
+
+    expect(store.getState().pendingShareImport).toBeNull();
+    expect(store.getState().status).toBe('Импорт отменён');
+  });
+
+  it('без альбомов share импортируется сразу в созданный по умолчанию альбом', async () => {
+    const {store, importPort, playbook} = setup();
+    const sharePort = fakeShare({
+      consume: jest.fn(async () => ({
+        kind: 'file' as const,
+        fileName: 'in.mp4',
+        title: 'Title',
+        bytes: 1,
+      })),
+    });
+    const useCases = createImportUseCases({
+      store,
+      playback: playbook,
+      importPort,
+      sharePort,
+      cookiePort: fakeCookie(),
+    });
+
+    await useCases.consumeShare();
+
+    expect(playbook.addTrack).toHaveBeenCalledWith(expect.objectContaining({title: 'Title'}));
+    expect(store.getState().pendingShareImport).toBeNull();
+  });
+
   it('share с файлом cookies обновляет cookies', async () => {
     const {store, importPort} = setup();
     const sharePort = fakeShare({

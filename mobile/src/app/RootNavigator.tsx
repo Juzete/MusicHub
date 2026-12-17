@@ -1,6 +1,6 @@
 import React, {useEffect} from 'react';
 import {AppState, BackHandler, PermissionsAndroid, Platform} from 'react-native';
-import {useAppServices} from './providers';
+import {useAppServices, useAppState} from './providers';
 import {useNavigation} from '../presentation/navigation/useNavigation';
 import type {AppRoute} from '../presentation/navigation/routes';
 import {HomeScreen} from '../presentation/screens/home/HomeScreen';
@@ -11,6 +11,7 @@ import {CreateAlbumSheet} from '../presentation/screens/album/CreateAlbumSheet';
 import {AddTrackSheet} from '../presentation/screens/add-track/AddTrackSheet';
 import {TrackEditorSheet} from '../presentation/screens/track-editor/TrackEditorSheet';
 import {CookieBrowserSheet} from '../presentation/screens/cookie-browser/CookieBrowserSheet';
+import {AlbumPickerSheet} from '../presentation/screens/search/AlbumPickerSheet';
 
 const isBaseScreen = (route: AppRoute) =>
   route.name === 'home' ||
@@ -22,6 +23,7 @@ const isBaseScreen = (route: AppRoute) =>
 export function RootNavigator() {
   const {stack, navigate, goBack} = useNavigation();
   const {playback, importer} = useAppServices();
+  const {pendingShareImport} = useAppState();
 
   // Application bootstrap: restore the library/albums, subscribe to player events, consume a share.
   useEffect(() => {
@@ -164,6 +166,19 @@ export function RootNavigator() {
         }
         return null;
       })}
+
+      {pendingShareImport ? (
+        <AlbumPickerSheet
+          title="Куда добавить трек?"
+          hint={
+            pendingShareImport.kind === 'file'
+              ? `Файл «${pendingShareImport.title}» будет добавлен только в выбранный альбом.`
+              : 'Ссылка будет добавлена только в выбранный альбом.'
+          }
+          onClose={() => importer.cancelShareImport()}
+          onPick={albumId => importer.completeShareImport(albumId)}
+        />
+      ) : null}
     </>
   );
 }

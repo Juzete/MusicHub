@@ -128,8 +128,8 @@ export function AddTrackSheet({
 
       <Text style={styles.label}>Файл</Text>
       <Hint>
-        Поделись видео или аудиофайлом в Juzete MusicHub из галереи или другого приложения — трек
-        появится здесь автоматически.
+        Поделись видео или аудиофайлом в Juzete MusicHub из галереи или другого приложения — после
+        выбора альбома трек появится здесь автоматически.
       </Hint>
 
       <Text style={styles.label}>Cookies</Text>

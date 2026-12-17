@@ -18,7 +18,7 @@
 
 ## Данные
 
-- `store.busy`, `store.cookies`;
+- `store.busy`, `store.cookies`, `store.pendingShareImport`;
 - `store.tracks` (библиотека) и `store.queue` (треки текущего альбома) — для секции «Из библиотеки»;
 - локальные `link` и `title` (необязательное название);
 - `importer` (use-cases): `resolveLink(url, title?)`, `readClipboard`, `clearCookies`;
@@ -38,13 +38,21 @@
 - «Убрать» → `importer.clearCookies`;
 - «Готово» → назад к альбому.
 
+## «Поделиться» из другого приложения
+
+Если альбомы уже есть, share (файл или ссылка) не импортируется сразу: `consumeShare` кладёт
+payload в `store.pendingShareImport`, а `RootNavigator` открывает `AlbumPickerSheet` «Куда добавить
+трек?». Выбор → `importer.completeShareImport(albumId)` — импорт идёт в выбранный альбом; закрытие
+→ `cancelShareImport`. Если альбомов нет, импорт сразу создаёт дефолтный альбом. Подробности —
+[ADR-0022](../decisions/0022-share-import-chooses-album.md).
+
 ## Продуктовые отличия
 
 Ссылочный импорт — сознательный риск (ADR-0002); см. [../divergences.md](../divergences.md) (DIV-001).
 
 ## Готовность
 
-- RNTL: busy и cookies — есть;
-- domain/use-case: классификация источника и ветки TikTok/yt-dlp — `source-routing.test.ts`,
-  `import-use-cases.test.ts`;
+- RNTL: busy, cookies и выбор альбома для share — есть;
+- domain/use-case: классификация источника, ветки TikTok/yt-dlp и адресный импорт —
+  `source-routing.test.ts`, `import-use-cases.test.ts`, `player-store.test.ts`;
 - Maestro — не настроен.

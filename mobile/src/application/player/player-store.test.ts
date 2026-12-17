@@ -213,6 +213,52 @@ describe('createPlayerUseCases', () => {
     expect(saveAlbumTracks).not.toHaveBeenCalled();
   });
 
+  it('addTrack с выбранным альбомом не меняет открытую очередь', async () => {
+    const store = createPlayerStore();
+    const other: Album = {id: 'album-2', title: 'Второй'};
+    store.set({
+      albums: [album, other],
+      albumCounts: {'album-1': 0, 'album-2': 0},
+      currentAlbumId: 'album-1',
+    });
+    const port = fakePort();
+    const saveAlbumTracks = jest.fn(async () => {});
+    const useCases = createPlayerUseCases({
+      port,
+      store,
+      storage: fakeStorage({saveAlbumTracks}),
+    });
+
+    await useCases.addTrack(track, 'album-2');
+
+    expect(saveAlbumTracks).toHaveBeenCalledWith('album-2', ['/a.m4a']);
+    expect(store.getState().tracks).toEqual([track]);
+    expect(store.getState().albumCounts['album-2']).toBe(1);
+    expect(store.getState().currentAlbumId).toBe('album-1');
+    expect(store.getState().queue).toEqual([]);
+    expect(port.syncQueue).not.toHaveBeenCalled();
+  });
+
+  it('addTrack в другой играющий альбом синхронизирует его, не меняя просмотр', async () => {
+    const store = createPlayerStore();
+    const other: Album = {id: 'album-2', title: 'Второй'};
+    store.set({
+      albums: [album, other],
+      currentAlbumId: 'album-1',
+      playingAlbumId: 'album-2',
+      queue: [],
+    });
+    const port = fakePort();
+    const useCases = createPlayerUseCases({port, store, storage: fakeStorage()});
+
+    await useCases.addTrack(track, 'album-2');
+
+    expect(port.syncQueue).toHaveBeenCalledWith([track]);
+    expect(store.getState().playingTracks).toEqual([track]);
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().currentAlbumId).toBe('album-1');
+  });
+
   it('renameTrack обновляет библиотеку, очередь, плеер и синхронизирует натив', async () => {
     const store = createPlayerStore();
     const second: Track = {...track, path: '/b.m4a', title: 'B'};

@@ -44,6 +44,8 @@ const importer: ImportUseCases = {
   cancelImport: async () => {},
   attach: () => () => {},
   consumeShare: async () => {},
+  completeShareImport: async () => {},
+  cancelShareImport: () => {},
   loadCookieStatus: async () => {},
   readClipboard: async () => null,
   collectCookies: async () => {},

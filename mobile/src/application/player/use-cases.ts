@@ -321,7 +321,7 @@ export function createPlayerUseCases({
    * повторный импорт того же файла не перезаписывает EQ/трим и не создаёт второй строки.
    * Возвращает `duplicate`, если трек уже был и в библиотеке, и в этом альбоме.
    */
-  const addTrack = async (track: Track): Promise<'added' | 'duplicate'> => {
+  const addTrack = async (track: Track, targetAlbumId?: string): Promise<'added' | 'duplicate'> => {
     const existing = getState().tracks.find(item => item.path === track.path);
     if (!existing) {
       const tracks = [...getState().tracks, track];
@@ -329,7 +329,11 @@ export function createPlayerUseCases({
       await persistTracks(tracks);
     }
 
-    const albumId = getState().currentAlbumId ?? (await ensureDefaultAlbum());
+    const requestedAlbum =
+      targetAlbumId && getState().albums.some(album => album.id === targetAlbumId)
+        ? targetAlbumId
+        : undefined;
+    const albumId = requestedAlbum ?? getState().currentAlbumId ?? (await ensureDefaultAlbum());
     let orderedPaths = await loadAlbumPaths(albumId);
     const alreadyInAlbum = orderedPaths.includes(track.path);
     if (alreadyInAlbum) {
@@ -352,12 +356,14 @@ export function createPlayerUseCases({
       await persistAlbum(updated);
     }
 
-    const queue = resolveAlbumTracks(getState().tracks, orderedPaths);
-    set({queue});
-    if (port.available && isPlayingViewedAlbum()) {
-      set({playingTracks: queue});
+    const albumTracks = resolveAlbumTracks(getState().tracks, orderedPaths);
+    if (getState().currentAlbumId === albumId) {
+      set({queue: albumTracks});
+    }
+    if (getState().playingAlbumId === albumId && port.available) {
+      set({playingTracks: albumTracks});
       try {
-        set({player: await port.syncQueue(queue)});
+        set({player: await port.syncQueue(albumTracks)});
       } catch (error) {
         set({status: `Не синхронизировалось: ${toAppError(error).message}`});
       }

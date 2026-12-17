@@ -22,4 +22,21 @@ describe('AlbumPickerSheet', () => {
 
     expect(onPick).toHaveBeenCalledWith('album-1');
   });
+
+  it('поддерживает свой заголовок и подсказку для share', async () => {
+    const {store, services} = createTestServices();
+    store.set({albums: [album]});
+    await renderWithServices(
+      <AlbumPickerSheet
+        title="Куда добавить трек?"
+        hint="Файл будет добавлен только в выбранный альбом."
+        onClose={() => {}}
+        onPick={() => {}}
+      />,
+      services,
+    );
+
+    expect(screen.getByText('Куда добавить трек?')).toBeTruthy();
+    expect(screen.getByText(/только в выбранный альбом/)).toBeTruthy();
+  });
 });
